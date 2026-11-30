@@ -117,7 +117,7 @@ namespace CatalogService.Api
         private static void ConfigureRequestPipeline(WebApplication app)
         {
             app.UseForwardedHeaders();
-            app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevel.Select);
+            app.UseSerilogRequestLogging();
 
             if (app.Environment.IsDevelopment())
             {
