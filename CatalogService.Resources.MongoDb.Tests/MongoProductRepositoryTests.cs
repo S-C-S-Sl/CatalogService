@@ -2,9 +2,6 @@ using System.Runtime.CompilerServices;
 using CatalogService.Logic;
 using Mappify;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Logging.Testing;
 using MongoDB.Driver;
 
 namespace CatalogService.Resources.MongoDb.Tests;
@@ -14,19 +11,6 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
     private static readonly Guid CoffeeId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid TeaId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private static readonly Guid BreadId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
-
-    [Fact]
-    public async Task AddAsync_ProductIsNew_LogsTheStorageWithTheProductId()
-    {
-        var expectedMessage = $"MongoDB: Produkt {CoffeeId} wird gespeichert";
-        var logger = new FakeLogger<MongoProductRepository>();
-        var productRepository = CreateProductRepository(logger);
-
-        await productRepository.AddAsync(new Product(CoffeeId, "Kaffee", null, 4.99m));
-
-        var actualMessages = logger.Collector.GetSnapshot().Select(record => record.Message);
-        Assert.Contains(expectedMessage, actualMessages);
-    }
 
     [Fact]
     public async Task AddAsync_ProductHasAllValues_StoresAllValues()
@@ -145,9 +129,9 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
     {
         const string databaseName = "catalog-products-survive-restart";
         var expectedName = "Kaffee";
-        var firstProductRepository = CreateProductRepository(databaseName: databaseName);
+        var firstProductRepository = CreateProductRepository(databaseName);
         await firstProductRepository.AddAsync(new Product(CoffeeId, expectedName, "Gemahlen", 4.99m));
-        var restartedProductRepository = CreateProductRepository(databaseName: databaseName);
+        var restartedProductRepository = CreateProductRepository(databaseName);
 
         var actualProduct = await restartedProductRepository.GetAsync(CoffeeId);
 
@@ -155,9 +139,7 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
         Assert.Equal(expectedName, actualProduct.Name);
     }
 
-    private MongoProductRepository CreateProductRepository(
-        ILogger<MongoProductRepository>? logger = null,
-        [CallerMemberName] string databaseName = "")
+    private MongoProductRepository CreateProductRepository([CallerMemberName] string databaseName = "")
     {
         var services = new ServiceCollection();
         services.AddMappify();
@@ -168,6 +150,6 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
             .GetDatabase(databaseName)
             .GetCollection<ProductDocument>("products");
 
-        return new MongoProductRepository(productCollection, mappify, logger ?? NullLogger<MongoProductRepository>.Instance);
+        return new MongoProductRepository(productCollection, mappify);
     }
 }
