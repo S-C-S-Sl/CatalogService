@@ -14,51 +14,36 @@ namespace CatalogService.Api
 {
     public class Program
     {
-        public static int Main(string[] args)
+        public static void Main(string[] args)
         {
-            Log.Logger = CreateBootstrapLogger();
+            Log.Logger = new LoggerConfiguration()
+                .WriteTo.Console(new RenderedCompactJsonFormatter())
+                .CreateBootstrapLogger();
 
             try
             {
-                RunApplication(args);
+                var builder = WebApplication.CreateBuilder(args);
 
-                return 0;
+                AddSerilogLogging(builder);
+                AddWebServices(builder);
+                AddApiVersioningServices(builder.Services);
+                ConfigureForwardedHeaders(builder);
+                AddCatalogServices(builder);
+
+                var app = builder.Build();
+                ConfigureRequestPipeline(app);
+
+                app.Run();
             }
             catch (Exception exception) when (exception is not HostAbortedException)
             {
                 Log.Fatal(exception, "Der Katalogdienst konnte nicht starten oder wurde unerwartet beendet");
-
-                return 1;
+                throw;
             }
             finally
             {
                 Log.CloseAndFlush();
             }
-        }
-
-        private static Serilog.ILogger CreateBootstrapLogger()
-        {
-            return new LoggerConfiguration()
-                .MinimumLevel.Information()
-                .Enrich.FromLogContext()
-                .WriteTo.Console(new RenderedCompactJsonFormatter())
-                .CreateBootstrapLogger();
-        }
-
-        private static void RunApplication(string[] args)
-        {
-            var builder = WebApplication.CreateBuilder(args);
-
-            AddSerilogLogging(builder);
-            AddWebServices(builder);
-            AddApiVersioningServices(builder.Services);
-            ConfigureForwardedHeaders(builder);
-            AddCatalogServices(builder);
-
-            var app = builder.Build();
-            ConfigureRequestPipeline(app);
-
-            app.Run();
         }
 
         private static void AddSerilogLogging(WebApplicationBuilder builder)
