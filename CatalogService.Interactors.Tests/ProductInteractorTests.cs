@@ -2,6 +2,7 @@ using CatalogService.Logic;
 using CatalogService.Resources;
 using Mappify;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using NSubstitute;
 
 namespace CatalogService.Interactors.Tests;
@@ -12,6 +13,7 @@ public sealed class ProductInteractorTests
 
     private readonly IProductRepository productRepository = Substitute.For<IProductRepository>();
     private readonly IProductIdGenerator productIdGenerator = Substitute.For<IProductIdGenerator>();
+    private readonly FakeLogger<ProductInteractor> logger = new();
     private readonly ProductInteractor productInteractor;
 
     public ProductInteractorTests()
@@ -22,7 +24,7 @@ public sealed class ProductInteractorTests
         services.AddMappifyProfile<ProductMappingProfile>();
         var mappify = services.BuildServiceProvider().GetRequiredService<IMappify>();
 
-        productInteractor = new ProductInteractor(productRepository, mappify);
+        productInteractor = new ProductInteractor(productRepository, mappify, logger);
     }
 
     [Fact]
@@ -145,5 +147,41 @@ public sealed class ProductInteractorTests
         var actualWasDeleted = await productInteractor.DeleteAsync(ProductId);
 
         Assert.False(actualWasDeleted);
+    }
+
+    [Fact]
+    public async Task CreateAsync_RequestIsValid_LogsTheCreationWithTheProductId()
+    {
+        var expectedMessage = $"Produkt {ProductId} wird angelegt";
+        productIdGenerator.Generate().Returns(ProductId);
+
+        await productInteractor.CreateAsync(new CreateProductRequest("Kaffee", "Gemahlen", 4.99m));
+
+        var actualMessages = logger.Collector.GetSnapshot().Select(record => record.Message);
+        Assert.Contains(expectedMessage, actualMessages);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ProductDoesNotExist_LogsThatTheProductWasNotFound()
+    {
+        var expectedMessage = $"Produkt {ProductId} wurde nicht gefunden und nicht ersetzt";
+        productRepository.ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>()).Returns(false);
+
+        await productInteractor.UpdateAsync(ProductId, new UpdateProductRequest("Tee", null, 3.50m));
+
+        var actualMessages = logger.Collector.GetSnapshot().Select(record => record.Message);
+        Assert.Contains(expectedMessage, actualMessages);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ProductExisted_LogsTheDeletionWithTheProductId()
+    {
+        var expectedMessage = $"Produkt {ProductId} wird gelöscht";
+        productRepository.DeleteAsync(ProductId, Arg.Any<CancellationToken>()).Returns(true);
+
+        await productInteractor.DeleteAsync(ProductId);
+
+        var actualMessages = logger.Collector.GetSnapshot().Select(record => record.Message);
+        Assert.Contains(expectedMessage, actualMessages);
     }
 }

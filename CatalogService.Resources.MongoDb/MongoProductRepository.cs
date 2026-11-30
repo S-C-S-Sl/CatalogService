@@ -1,15 +1,19 @@
 using System.Runtime.CompilerServices;
 using CatalogService.Logic;
 using Mappify;
+using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 
 namespace CatalogService.Resources.MongoDb;
 
-public sealed class MongoProductRepository(IMongoCollection<ProductDocument> productCollection, IMappify mappify)
-    : IProductRepository
+public sealed class MongoProductRepository(
+    IMongoCollection<ProductDocument> productCollection,
+    IMappify mappify,
+    ILogger<MongoProductRepository> logger) : IProductRepository
 {
     public async IAsyncEnumerable<Product> GetAllAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        logger.LogInformation("MongoDB: Alle Produkte werden gelesen");
         var documents = productCollection
             .Find(FilterDefinition<ProductDocument>.Empty)
             .SortBy(document => document.Name)
@@ -23,6 +27,7 @@ public sealed class MongoProductRepository(IMongoCollection<ProductDocument> pro
 
     public async Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        logger.LogInformation("MongoDB: Produkt {ProductId} wird gelesen", id);
         var document = await productCollection
             .Find(candidate => candidate.Id == id)
             .FirstOrDefaultAsync(cancellationToken);
@@ -32,12 +37,14 @@ public sealed class MongoProductRepository(IMongoCollection<ProductDocument> pro
 
     public async Task AddAsync(Product product, CancellationToken cancellationToken = default)
     {
+        logger.LogInformation("MongoDB: Produkt {ProductId} wird gespeichert", product.Id);
         var document = mappify.Map<ProductDocument>(product);
         await productCollection.InsertOneAsync(document, cancellationToken: cancellationToken);
     }
 
     public async Task<bool> ReplaceAsync(Product product, CancellationToken cancellationToken = default)
     {
+        logger.LogInformation("MongoDB: Produkt {ProductId} wird ersetzt", product.Id);
         var document = mappify.Map<ProductDocument>(product);
         var result = await productCollection.ReplaceOneAsync(
             candidate => candidate.Id == document.Id, document, cancellationToken: cancellationToken);
@@ -47,6 +54,7 @@ public sealed class MongoProductRepository(IMongoCollection<ProductDocument> pro
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        logger.LogInformation("MongoDB: Produkt {ProductId} wird gelöscht", id);
         var result = await productCollection.DeleteOneAsync(candidate => candidate.Id == id, cancellationToken);
 
         return result.DeletedCount > 0;

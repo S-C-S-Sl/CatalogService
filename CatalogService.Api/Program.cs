@@ -6,15 +6,50 @@ using CatalogService.Resources.MongoDb;
 using Mappify;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
+using Serilog;
+using Serilog.Enrichers.Span;
+using Serilog.Formatting.Compact;
 
 namespace CatalogService.Api
 {
     public class Program
     {
-        public static void Main(string[] args)
+        public static int Main(string[] args)
+        {
+            Log.Logger = CreateBootstrapLogger();
+
+            try
+            {
+                RunApplication(args);
+
+                return 0;
+            }
+            catch (Exception exception) when (exception is not HostAbortedException)
+            {
+                Log.Fatal(exception, "Der Katalogdienst konnte nicht starten oder wurde unerwartet beendet");
+
+                return 1;
+            }
+            finally
+            {
+                Log.CloseAndFlush();
+            }
+        }
+
+        private static Serilog.ILogger CreateBootstrapLogger()
+        {
+            return new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .Enrich.FromLogContext()
+                .WriteTo.Console(new RenderedCompactJsonFormatter())
+                .CreateBootstrapLogger();
+        }
+
+        private static void RunApplication(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
+            AddSerilogLogging(builder);
             AddWebServices(builder);
             AddApiVersioningServices(builder.Services);
             ConfigureForwardedHeaders(builder);
@@ -24,6 +59,15 @@ namespace CatalogService.Api
             ConfigureRequestPipeline(app);
 
             app.Run();
+        }
+
+        private static void AddSerilogLogging(WebApplicationBuilder builder)
+        {
+            builder.Host.UseSerilog((context, services, loggerConfiguration) => loggerConfiguration
+                .ReadFrom.Configuration(context.Configuration)
+                .ReadFrom.Services(services)
+                .Enrich.FromLogContext()
+                .Enrich.WithSpan());
         }
 
         private static void AddWebServices(WebApplicationBuilder builder)
@@ -73,6 +117,7 @@ namespace CatalogService.Api
         private static void ConfigureRequestPipeline(WebApplication app)
         {
             app.UseForwardedHeaders();
+            app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevel.Select);
 
             if (app.Environment.IsDevelopment())
             {
