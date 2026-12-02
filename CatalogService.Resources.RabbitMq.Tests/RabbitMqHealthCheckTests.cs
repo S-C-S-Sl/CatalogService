@@ -20,12 +20,29 @@ public sealed class RabbitMqHealthCheckTests
     public async Task CheckHealthAsync_ConnectionSucceeds_ReturnsHealthy()
     {
         var expectedStatus = HealthStatus.Healthy;
-        connectionFactory.CreateConnectionAsync(Arg.Any<CancellationToken>()).Returns(Substitute.For<IConnection>());
+        ConnectWithConnection(CreateConnectionWithChannel());
         var healthCheck = new RabbitMqHealthCheck(connectionFactory);
 
         var actualResult = await healthCheck.CheckHealthAsync(new HealthCheckContext());
 
         Assert.Equal(expectedStatus, actualResult.Status);
+    }
+
+    [Fact]
+    public async Task CheckHealthAsync_ChannelIsRefusedForMissingVirtualHost_ReturnsUnhealthyWithVirtualHostMessage()
+    {
+        var expectedStatus = HealthStatus.Unhealthy;
+        var expectedDescription = "Der Virtual Host 'shop' existiert nicht";
+        var connection = Substitute.For<IConnection>();
+        connection.CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(CreateOperationInterruptedException(replyCode: 530));
+        ConnectWithConnection(connection);
+        var healthCheck = new RabbitMqHealthCheck(connectionFactory);
+
+        var actualResult = await healthCheck.CheckHealthAsync(new HealthCheckContext());
+
+        Assert.Equal(expectedStatus, actualResult.Status);
+        Assert.Equal(expectedDescription, actualResult.Description);
     }
 
     [Fact]
@@ -80,10 +97,30 @@ public sealed class RabbitMqHealthCheckTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => healthCheck.CheckHealthAsync(new HealthCheckContext()));
     }
 
-    private void ThrowBrokerUnreachable(ushort replyCode)
+    private static IConnection CreateConnectionWithChannel()
+    {
+        var connection = Substitute.For<IConnection>();
+        connection.CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>())
+            .Returns(Substitute.For<IChannel>());
+
+        return connection;
+    }
+
+    private void ConnectWithConnection(IConnection connection)
+    {
+        connectionFactory.CreateConnectionAsync(Arg.Any<CancellationToken>()).Returns(connection);
+    }
+
+    private static OperationInterruptedException CreateOperationInterruptedException(ushort replyCode)
     {
         var shutdownEventArgs = new ShutdownEventArgs(ShutdownInitiator.Peer, replyCode, "vom Broker abgelehnt");
-        var brokerUnreachableException = new BrokerUnreachableException(new OperationInterruptedException(shutdownEventArgs));
+
+        return new OperationInterruptedException(shutdownEventArgs);
+    }
+
+    private void ThrowBrokerUnreachable(ushort replyCode)
+    {
+        var brokerUnreachableException = new BrokerUnreachableException(CreateOperationInterruptedException(replyCode));
         connectionFactory.CreateConnectionAsync(Arg.Any<CancellationToken>()).ThrowsAsync(brokerUnreachableException);
     }
 }

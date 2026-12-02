@@ -14,6 +14,7 @@ public sealed class RabbitMqHealthCheck(IConnectionFactory connectionFactory) : 
         try
         {
             await using var connection = await connectionFactory.CreateConnectionAsync(cancellationToken);
+            await using var channel = await connection.CreateChannelAsync(cancellationToken: cancellationToken);
 
             return HealthCheckResult.Healthy("RabbitMQ ist erreichbar und der Virtual Host existiert");
         }

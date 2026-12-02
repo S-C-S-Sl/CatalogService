@@ -14,6 +14,22 @@ public sealed class RabbitMqFixture : IAsyncLifetime
         }
     }
 
+    public string UserName
+    {
+        get
+        {
+            return RabbitMqBuilder.DefaultUsername;
+        }
+    }
+
+    public string Password
+    {
+        get
+        {
+            return RabbitMqBuilder.DefaultPassword;
+        }
+    }
+
     public int Port
     {
         get

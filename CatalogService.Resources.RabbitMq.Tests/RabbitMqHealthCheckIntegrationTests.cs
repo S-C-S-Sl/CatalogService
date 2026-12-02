@@ -49,8 +49,8 @@ public sealed class RabbitMqHealthCheckIntegrationTests(RabbitMqFixture rabbitMq
             HostName = rabbitMqFixture.Host,
             Port = port,
             VirtualHost = virtualHost,
-            UserName = "guest",
-            Password = "guest",
+            UserName = rabbitMqFixture.UserName,
+            Password = rabbitMqFixture.Password,
             RequestedConnectionTimeout = TimeSpan.FromSeconds(5)
         };
 
