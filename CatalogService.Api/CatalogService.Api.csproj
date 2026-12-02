@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CatalogService.Interactors\CatalogService.Interactors.csproj" />
     <ProjectReference Include="..\CatalogService.Resources.MongoDb\CatalogService.Resources.MongoDb.csproj" />
+    <ProjectReference Include="..\CatalogService.Resources.RabbitMq\CatalogService.Resources.RabbitMq.csproj" />
   </ItemGroup>
 
 </Project>

@@ -3,6 +3,7 @@ using Asp.Versioning;
 using CatalogService.Interactors;
 using CatalogService.Resources;
 using CatalogService.Resources.MongoDb;
+using CatalogService.Resources.RabbitMq;
 using Mappify;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -96,6 +97,7 @@ namespace CatalogService.Api
             builder.Services.AddSingleton<IProductIdGenerator, GuidProductIdGenerator>();
             builder.Services.AddMappifyProfile<ProductMappingProfile>();
             builder.Services.AddMongoDbResources(builder.Configuration);
+            builder.Services.AddRabbitMqResources(builder.Configuration);
             builder.Services.AddSingleton<IProductInteractor, ProductInteractor>();
         }
 
