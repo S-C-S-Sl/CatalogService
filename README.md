@@ -21,10 +21,10 @@ Branch `feature/CWS-2-produkte-speichern`, aufbauend auf `feature/create-api`. J
 | `CatalogService.Api` | ASP.NET-Core-Dienst, Controller, Start und Konfiguration |
 | `CatalogService.Interactors` | Anwendungsfälle, Datentransferobjekte der Schnittstelle, Mapping |
 | `CatalogService.Logic` | Domänenobjekte, ohne Abhängigkeiten |
-| `CatalogService.Resources` | Schnittstellen zu Außenwelt (`IProductRepository`, `IProductIdGenerator`) |
+| `CatalogService.Resources` | Schnittstellen zu Außenwelt (`IProductRepository`, `IProductIdGenerator`, `IProductEventPublisher`) |
 | `CatalogService.Resources.MongoDb` | Speicherung in MongoDB, Storage-Dokumente und Mapping |
-| `CatalogService.Resources.RabbitMq` | Platzhalter, noch ohne Inhalt |
-| `*.Tests` | Unit-Tests je Projekt; `CatalogService.Resources.MongoDb.Tests` startet MongoDB per Testcontainers |
+| `CatalogService.Resources.RabbitMq` | Anbindung an RabbitMQ: Bereitschaftsprüfung und Veröffentlichen des Ereignisses `product.created` |
+| `*.Tests` | Unit-Tests je Projekt; `CatalogService.Resources.MongoDb.Tests` und `CatalogService.Resources.RabbitMq.Tests` starten MongoDB und RabbitMQ per Testcontainers |
 
 ## Schnittstelle (Version 1)
 
@@ -48,8 +48,14 @@ Ein Produkt hat Id, Name (1 bis 200 Zeichen), Beschreibung (optional, höchstens
 | `MongoDb:DatabaseName` | Datenbank, Standard `catalog` |
 | `MongoDb:ProductCollectionName` | Sammlung, Standard `products` |
 | `MongoDb:HealthCheckTimeoutSeconds` | Wartezeit der Prüfung `/health/ready` auf MongoDB in Sekunden (1 bis 60), Standard 5 |
+| `RabbitMq:ExchangeName` | Topic Exchange, an den Ereignisse veröffentlicht werden, Standard `shop` |
+| `RabbitMq:ConnectionRetryDelaySeconds` | Pause zwischen den Versuchen, den Exchange anzulegen, in Sekunden (1 bis 60), Standard 5 |
 
 In der Umgebung heißt die Einstellung `MongoDb__ConnectionString`. In `appsettings.Development.json` steht `mongodb://localhost:27017`.
+
+## Ereignisse
+
+Nach dem Anlegen eines Produkts veröffentlicht der Dienst das Ereignis `product.created` (Routing-Key) an den Exchange `shop`. Der Body enthält Produktnummer, Name und Preis als JSON. Eventkennung, Typ, Zeitpunkt (UTC), `schemaVersion` und `traceparent` stehen in den AMQP-Eigenschaften und Headern. Ein Hintergrundprozess legt den Exchange an und wartet dafür, bis RabbitMQ erreichbar ist. Der Aufruf wartet weder auf die Verarbeitung noch auf die Bestätigung des Brokers. Ist RabbitMQ nicht erreichbar, schlägt das Anlegen nicht fehl. Das Ereignis geht verloren und wird mit Level Error und Eventkennung protokolliert.
 
 ## Lokal starten
 

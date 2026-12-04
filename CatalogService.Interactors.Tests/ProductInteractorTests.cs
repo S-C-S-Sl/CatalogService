@@ -3,6 +3,7 @@ using CatalogService.Resources;
 using Mappify;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 namespace CatalogService.Interactors.Tests;
 
@@ -11,6 +12,7 @@ public sealed class ProductInteractorTests
     private static readonly Guid ProductId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     private readonly IProductRepository productRepository = Substitute.For<IProductRepository>();
+    private readonly IProductEventPublisher productEventPublisher = Substitute.For<IProductEventPublisher>();
     private readonly IProductIdGenerator productIdGenerator = Substitute.For<IProductIdGenerator>();
     private readonly ProductInteractor productInteractor;
 
@@ -22,7 +24,7 @@ public sealed class ProductInteractorTests
         services.AddMappifyProfile<ProductMappingProfile>();
         var mappify = services.BuildServiceProvider().GetRequiredService<IMappify>();
 
-        productInteractor = new ProductInteractor(productRepository, mappify);
+        productInteractor = new ProductInteractor(productRepository, productEventPublisher, mappify);
     }
 
     [Fact]
@@ -43,6 +45,36 @@ public sealed class ProductInteractorTests
                                        && product.Description == expectedDescription
                                        && product.Price == expectedPrice),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_RequestIsValid_PublishesProductCreatedEvent()
+    {
+        var expectedId = ProductId;
+        var expectedName = "Kaffee";
+        var expectedPrice = 4.99m;
+        productIdGenerator.Generate().Returns(expectedId);
+        var request = new CreateProductRequest(expectedName, "Gemahlen", expectedPrice);
+
+        await productInteractor.CreateAsync(request);
+
+        await productEventPublisher.Received(1).PublishCreatedAsync(
+            Arg.Is<Product>(product => product.Id == expectedId
+                                       && product.Name == expectedName
+                                       && product.Price == expectedPrice),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_StoringFails_ThrowsExceptionAndPublishesNothing()
+    {
+        productIdGenerator.Generate().Returns(ProductId);
+        productRepository.AddAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("Speichern fehlgeschlagen"));
+        var request = new CreateProductRequest("Kaffee", "Gemahlen", 4.99m);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => productInteractor.CreateAsync(request));
+
+        await productEventPublisher.DidNotReceive().PublishCreatedAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

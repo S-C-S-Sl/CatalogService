@@ -23,4 +23,10 @@ public sealed class RabbitMqOptions
 
     [Range(1, 60)]
     public int ConnectionTimeoutSeconds { get; set; } = 5;
+
+    [Required]
+    public string ExchangeName { get; set; } = "shop";
+
+    [Range(1, 60)]
+    public int ConnectionRetryDelaySeconds { get; set; } = 5;
 }

@@ -1,5 +1,7 @@
+using Mappify;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -15,6 +17,13 @@ public static class RabbitMqServiceCollectionExtensions
             .ValidateDataAnnotations();
 
         services.AddSingleton<IConnectionFactory>(CreateConnectionFactory);
+        services.AddMappifyProfile<ProductMessageMappingProfile>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IEventIdGenerator, GuidEventIdGenerator>();
+        services.AddSingleton<PublisherChannelInitializer>();
+        services.AddSingleton<IPublisherChannelSource>(serviceProvider => serviceProvider.GetRequiredService<PublisherChannelInitializer>());
+        services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<PublisherChannelInitializer>());
+        services.AddSingleton<IProductEventPublisher, RabbitMqProductEventPublisher>();
         services.AddHealthChecks()
             .AddCheck<RabbitMqHealthCheck>("rabbitmq", HealthStatus.Unhealthy, ["ready"]);
 
