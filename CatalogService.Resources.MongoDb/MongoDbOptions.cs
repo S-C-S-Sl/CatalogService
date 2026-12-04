@@ -14,4 +14,7 @@ public sealed class MongoDbOptions
 
     [Required]
     public string ProductCollectionName { get; set; } = "products";
+
+    [Range(1, 60)]
+    public int HealthCheckTimeoutSeconds { get; set; } = 5;
 }

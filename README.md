@@ -36,7 +36,7 @@ Branch `feature/CWS-2-produkte-speichern`, aufbauend auf `feature/create-api`. J
 | `PUT` | `/v1/products/{id}` | 200, 404 oder 400; ersetzt alle Angaben |
 | `DELETE` | `/v1/products/{id}` | 204 oder 404 |
 
-Außerdem `/openapi/v1.json`, `/health/live` und `/health/ready`. Anfragen zum Ausprobieren stehen in `CatalogService.Api/CatalogService.Api.http`.
+Außerdem `/openapi/v1.json`, `/health/live` und `/health/ready`. `/health/ready` meldet 503, wenn MongoDB nicht erreichbar oder die Anmeldung fehlgeschlagen ist, oder RabbitMQ nicht erreichbar ist. Anfragen zum Ausprobieren stehen in `CatalogService.Api/CatalogService.Api.http`.
 
 Ein Produkt hat Id, Name (1 bis 200 Zeichen), Beschreibung (optional, höchstens 2000 Zeichen) und einen Preis, der nicht negativ ist.
 
@@ -47,6 +47,7 @@ Ein Produkt hat Id, Name (1 bis 200 Zeichen), Beschreibung (optional, höchstens
 | `MongoDb:ConnectionString` | Verbindung zur MongoDB, **Pflicht**. Fehlt sie, startet der Dienst nicht. |
 | `MongoDb:DatabaseName` | Datenbank, Standard `catalog` |
 | `MongoDb:ProductCollectionName` | Sammlung, Standard `products` |
+| `MongoDb:HealthCheckTimeoutSeconds` | Wartezeit der Prüfung `/health/ready` auf MongoDB in Sekunden (1 bis 60), Standard 5 |
 
 In der Umgebung heißt die Einstellung `MongoDb__ConnectionString`. In `appsettings.Development.json` steht `mongodb://localhost:27017`.
 
@@ -78,6 +79,5 @@ Die beiden Workflows sind voneinander unabhängig. `publish.yml` führt keine Te
 
 ## Bekannte offene Punkte
 
-- `/health/ready` prüft die Datenbank nicht und meldet auch dann 200, wenn MongoDB nicht erreichbar ist.
 - Das Chart im Cluster legt die Connection String für Dienste als `ConnectionStrings__MongoDb` ab, der Dienst liest `MongoDb:ConnectionString`. Vor dem Ausrollen im Cluster muss einer der Namen angepasst werden.
 - Die Prüfung des Dienstes vor dem Ausrollen in ein produktives Cluster ist noch nicht gelöst (CWS-3).
