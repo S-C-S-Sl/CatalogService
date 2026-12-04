@@ -1,6 +1,7 @@
 using Mappify;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 
@@ -19,6 +20,8 @@ public static class MongoDbServiceCollectionExtensions
         services.AddSingleton<IMongoClient>(CreateMongoClient);
         services.AddSingleton(CreateProductCollection);
         services.AddSingleton<IProductRepository, MongoProductRepository>();
+        services.AddHealthChecks()
+            .AddCheck<MongoDbHealthCheck>("mongodb", HealthStatus.Unhealthy, ["ready"]);
 
         return services;
     }
