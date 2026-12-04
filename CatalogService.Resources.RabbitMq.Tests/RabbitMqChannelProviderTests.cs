@@ -229,6 +229,78 @@ public sealed class RabbitMqChannelProviderTests
         }
     }
 
+    [Fact]
+    public async Task GetStatuses_NothingEstablishedYet_ListsKnownKeysAsNotOpenWithoutFailure()
+    {
+        await using var provider = CreateProvider();
+
+        var actualStatuses = provider.GetStatuses();
+
+        Assert.Equal(2, actualStatuses.Count);
+        Assert.All(actualStatuses, status => Assert.False(status.IsOpen));
+        Assert.All(actualStatuses, status => Assert.Null(status.LastFailure));
+    }
+
+    [Fact]
+    public async Task GetStatuses_ConnectionsAreEstablished_ListsThemAsOpen()
+    {
+        await using var provider = CreateProvider();
+        await provider.EnsureEstablishedAsync();
+
+        var actualStatuses = provider.GetStatuses();
+
+        Assert.All(actualStatuses, status => Assert.True(status.IsOpen));
+        Assert.All(actualStatuses, status => Assert.Null(status.LastFailure));
+    }
+
+    [Fact]
+    public async Task GetStatuses_ConnectionCannotBeOpened_ReportsTheFailureForThatKeyOnly()
+    {
+        var expectedFailure = new IOException("Connection refused");
+        connectionFactory.CreateConnectionAsync("CatalogService-publisher", Arg.Any<CancellationToken>()).ThrowsAsync(expectedFailure);
+        await using var provider = CreateProvider();
+
+        await provider.EnsureEstablishedAsync();
+
+        var actualStatuses = provider.GetStatuses();
+        var publisherStatus = actualStatuses.Single(status => status.ConnectionKey == ConnectionKey.Publisher);
+        var consumerStatus = actualStatuses.Single(status => status.ConnectionKey == ConsumerKey);
+        Assert.False(publisherStatus.IsOpen);
+        Assert.Same(expectedFailure, publisherStatus.LastFailure);
+        Assert.True(consumerStatus.IsOpen);
+        Assert.Null(consumerStatus.LastFailure);
+    }
+
+    [Fact]
+    public async Task GetStatuses_ConnectionRecoversAfterFailure_ClearsTheFailure()
+    {
+        connectionFactory.CreateConnectionAsync("CatalogService-publisher", Arg.Any<CancellationToken>())
+            .Returns(
+                _ => throw new IOException("Connection refused"),
+                _ => Task.FromResult(CreateOpenConnection()));
+        await using var provider = CreateProvider();
+        await provider.EnsureEstablishedAsync();
+
+        await provider.EnsureEstablishedAsync();
+
+        var publisherStatus = provider.GetStatuses().Single(status => status.ConnectionKey == ConnectionKey.Publisher);
+        Assert.True(publisherStatus.IsOpen);
+        Assert.Null(publisherStatus.LastFailure);
+    }
+
+    [Fact]
+    public async Task GetStatuses_SetupFails_ReportsTheFailureEvenThoughTheConnectionIsOpen()
+    {
+        publisherSetup.SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("Setup failed"));
+        await using var provider = CreateProvider();
+
+        await provider.EnsureEstablishedAsync();
+
+        var publisherStatus = provider.GetStatuses().Single(status => status.ConnectionKey == ConnectionKey.Publisher);
+        Assert.True(publisherStatus.IsOpen);
+        Assert.NotNull(publisherStatus.LastFailure);
+    }
+
     private IConnection CreateOpenConnection()
     {
         var connection = Substitute.For<IConnection>();

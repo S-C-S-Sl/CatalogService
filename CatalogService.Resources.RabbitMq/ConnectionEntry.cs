@@ -8,6 +8,7 @@ internal sealed class ConnectionEntry(int maxChannelsPerConnection)
     private readonly HashSet<IChannel> _channels = [];
     private readonly Stack<IChannel> _freeChannels = new();
     private IConnection? _connection;
+    private Exception? _lastFailure;
 
     public SemaphoreSlim ConnectionLock { get; } = new(1, 1);
 
@@ -22,6 +23,18 @@ internal sealed class ConnectionEntry(int maxChannelsPerConnection)
         set
         {
             Volatile.Write(ref _connection, value);
+        }
+    }
+
+    public Exception? LastFailure
+    {
+        get
+        {
+            return Volatile.Read(ref _lastFailure);
+        }
+        set
+        {
+            Volatile.Write(ref _lastFailure, value);
         }
     }
 

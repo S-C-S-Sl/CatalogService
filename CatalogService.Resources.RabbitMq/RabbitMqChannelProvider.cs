@@ -7,7 +7,7 @@ namespace CatalogService.Resources.RabbitMq;
 public sealed class RabbitMqChannelProvider(
     IConnectionFactory connectionFactory,
     IEnumerable<IChannelSetup> channelSetups,
-    IOptions<RabbitMqOptions> options) : IRabbitMqChannelProvider, IChannelEstablisher, IAsyncDisposable
+    IOptions<RabbitMqOptions> options) : IRabbitMqChannelProvider, IRabbitMqConnectionStatusSource, IChannelEstablisher, IAsyncDisposable
 {
     private static readonly ILogger Logger = Log.ForContext<RabbitMqChannelProvider>();
 
@@ -20,7 +20,7 @@ public sealed class RabbitMqChannelProvider(
 
         if (isNewEntry)
         {
-            await EnsureConnectionAsync(connectionKey, entry, cancellationToken);
+            await EnsureConnectionRecordingFailureAsync(connectionKey, entry, cancellationToken);
         }
 
         var connection = entry.Connection;
@@ -50,6 +50,16 @@ public sealed class RabbitMqChannelProvider(
         foreach (var connectionKey in FindKnownConnectionKeys())
         {
             await TryEnsureEstablishedAsync(connectionKey, cancellationToken);
+        }
+    }
+
+    public IReadOnlyList<ConnectionStatus> GetStatuses()
+    {
+        lock (_entriesGate)
+        {
+            return FindKnownConnectionKeysLocked()
+                .Select(CreateStatus)
+                .ToList();
         }
     }
 
@@ -91,12 +101,27 @@ public sealed class RabbitMqChannelProvider(
     {
         lock (_entriesGate)
         {
-            return channelSetups
-                .Select(channelSetup => channelSetup.ConnectionKey)
-                .Concat(_entries.Keys)
-                .Distinct()
-                .ToList();
+            return FindKnownConnectionKeysLocked();
         }
+    }
+
+    private List<ConnectionKey> FindKnownConnectionKeysLocked()
+    {
+        return channelSetups
+            .Select(channelSetup => channelSetup.ConnectionKey)
+            .Concat(_entries.Keys)
+            .Distinct()
+            .ToList();
+    }
+
+    private ConnectionStatus CreateStatus(ConnectionKey connectionKey)
+    {
+        if (!_entries.TryGetValue(connectionKey, out var entry))
+        {
+            return new ConnectionStatus(connectionKey, false, null);
+        }
+
+        return new ConnectionStatus(connectionKey, entry.Connection is { IsOpen: true }, entry.LastFailure);
     }
 
     private IReadOnlyList<ConnectionEntry> SnapshotEntries()
@@ -114,10 +139,36 @@ public sealed class RabbitMqChannelProvider(
             var (entry, _) = GetOrCreateEntry(connectionKey);
             await EnsureConnectionAsync(connectionKey, entry, cancellationToken);
             await EnsureChannelExistsAsync(connectionKey, entry, cancellationToken);
+            entry.LastFailure = null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            RecordFailure(connectionKey, exception);
             Logger.Warning(exception, "Connection '{ConnectionName}' to RabbitMQ is not ready", connectionKey.Name);
+        }
+    }
+
+    private async Task EnsureConnectionRecordingFailureAsync(ConnectionKey connectionKey, ConnectionEntry entry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await EnsureConnectionAsync(connectionKey, entry, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            entry.LastFailure = exception;
+            throw;
+        }
+    }
+
+    private void RecordFailure(ConnectionKey connectionKey, Exception exception)
+    {
+        lock (_entriesGate)
+        {
+            if (_entries.TryGetValue(connectionKey, out var entry))
+            {
+                entry.LastFailure = exception;
+            }
         }
     }
 

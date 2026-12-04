@@ -64,6 +64,8 @@ Der `RabbitMqChannelProvider` (Singleton) besitzt alle Verbindungen und Channels
 
 Ein Hintergrundprozess baut die Verbindungen der bekannten Schlüssel beim Start des Dienstes auf und prüft sie danach regelmäßig, der Dienst startet auch ohne RabbitMQ. Bekannt sind die Schlüssel, für die ein `IChannelSetup` registriert ist, und die bisher angefragten. Eine Verbindung bleibt für die Lebenszeit des Dienstes offen, die automatische Wiederherstellung des Clients stellt sie nach einem Abbruch wieder her. Schließt der Broker nur einen Channel, wird er verworfen und bei Bedarf neu angelegt. Ein `IChannelSetup` richtet jeden neuen Channel seines Schlüssels ein (für `publisher`: Exchange anlegen und Bestätigungen protokollieren).
 
+Die Prüfung `/health/ready` öffnet keine eigene Verbindung, sondern liest den Zustand der Verbindungen vom Provider. Sie meldet 503, wenn eine bekannte Verbindung nicht offen ist oder der letzte Versuch scheiterte, und nennt dann, ob der Virtual Host fehlt, der Zugriff verweigert wurde oder RabbitMQ nicht erreichbar ist. Der Zustand ist so aktuell wie die letzte Prüfung des Hintergrundprozesses (`ConnectionRetryDelaySeconds`).
+
 Der Publisher leiht sich einen Channel für die Dauer des Veröffentlichens aus und gibt ihn zurück. Der Aufruf wartet weder auf die Verarbeitung noch auf die Bestätigung des Brokers.
 
 Ist RabbitMQ nicht erreichbar oder dauert es länger als `PublishTimeoutSeconds`, schlägt das Anlegen nicht fehl. Das Ereignis geht verloren und wird mit Level Error und Eventkennung protokolliert.
