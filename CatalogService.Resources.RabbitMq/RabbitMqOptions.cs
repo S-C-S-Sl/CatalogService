@@ -29,4 +29,7 @@ public sealed class RabbitMqOptions
 
     [Range(1, 60)]
     public int ConnectionRetryDelaySeconds { get; set; } = 5;
+
+    [Range(1, 60)]
+    public int PublishTimeoutSeconds { get; set; } = 5;
 }

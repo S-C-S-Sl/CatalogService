@@ -13,7 +13,8 @@ public sealed class RabbitMqProductEventPublisherTests
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset OccurredAt = new(2026, 12, 4, 10, 30, 0, TimeSpan.Zero);
 
-    private readonly IPublisherChannelSource channelSource = Substitute.For<IPublisherChannelSource>();
+    private readonly IRabbitMqChannelProvider channelProvider = Substitute.For<IRabbitMqChannelProvider>();
+    private readonly IChannelLease channelLease = Substitute.For<IChannelLease>();
     private readonly IChannel channel = Substitute.For<IChannel>();
     private readonly IEventIdGenerator eventIdGenerator = Substitute.For<IEventIdGenerator>();
     private readonly Product product = new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Kaffee", "Gemahlen", 4.99m);
@@ -26,7 +27,8 @@ public sealed class RabbitMqProductEventPublisherTests
     {
         Activity.Current = null;
         eventIdGenerator.Generate().Returns(EventId);
-        channelSource.Channel.Returns(channel);
+        channelLease.Channel.Returns(channel);
+        channelProvider.AcquireAsync(Arg.Any<CancellationToken>()).Returns(channelLease);
         channel.BasicPublishAsync(
                 Arg.Do<string>(exchange => publishedExchange = exchange),
                 Arg.Do<string>(routingKey => publishedRoutingKey = routingKey),
@@ -112,13 +114,54 @@ public sealed class RabbitMqProductEventPublisherTests
     [Fact]
     public async Task PublishCreatedAsync_ChannelIsNotAvailable_DoesNotThrowException()
     {
-        channelSource.Channel.Returns((IChannel?)null);
+        channelProvider.AcquireAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new ChannelUnavailableException());
         var publisher = CreatePublisher();
 
         var actualException = await Record.ExceptionAsync(() => publisher.PublishCreatedAsync(product));
 
         Assert.Null(actualException);
         Assert.Null(publishedProperties);
+    }
+
+    [Fact]
+    public async Task PublishCreatedAsync_ChannelIsNotGivenInTime_DoesNotThrowException()
+    {
+        channelProvider.AcquireAsync(Arg.Any<CancellationToken>())
+            .Returns(call => WaitForeverAsync(call.Arg<CancellationToken>()));
+        var publisher = CreatePublisher(publishTimeoutSeconds: 1);
+
+        var actualException = await Record.ExceptionAsync(() => publisher.PublishCreatedAsync(product));
+
+        Assert.Null(actualException);
+        Assert.Null(publishedProperties);
+    }
+
+    [Fact]
+    public async Task PublishCreatedAsync_ChannelIsAvailable_ReturnsTheChannelAfterPublishing()
+    {
+        var publisher = CreatePublisher();
+
+        await publisher.PublishCreatedAsync(product);
+
+        await channelLease.Received(1).DisposeAsync();
+    }
+
+    [Fact]
+    public async Task PublishCreatedAsync_PublishingFails_ReturnsTheChannel()
+    {
+        channel.BasicPublishAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<bool>(),
+                Arg.Any<BasicProperties>(),
+                Arg.Any<ReadOnlyMemory<byte>>(),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(new IOException("Connection aborted"));
+        var publisher = CreatePublisher();
+
+        await publisher.PublishCreatedAsync(product);
+
+        await channelLease.Received(1).DisposeAsync();
     }
 
     [Fact]
@@ -131,7 +174,7 @@ public sealed class RabbitMqProductEventPublisherTests
                 Arg.Any<BasicProperties>(),
                 Arg.Any<ReadOnlyMemory<byte>>(),
                 Arg.Any<CancellationToken>())
-            .ThrowsAsync(new IOException("Verbindung abgebrochen"));
+            .ThrowsAsync(new IOException("Connection aborted"));
         var publisher = CreatePublisher();
 
         var actualException = await Record.ExceptionAsync(() => publisher.PublishCreatedAsync(product));
@@ -139,10 +182,17 @@ public sealed class RabbitMqProductEventPublisherTests
         Assert.Null(actualException);
     }
 
-    private RabbitMqProductEventPublisher CreatePublisher()
+    private async Task<IChannelLease> WaitForeverAsync(CancellationToken cancellationToken)
     {
-        var options = Options.Create(new RabbitMqOptions { ExchangeName = "shop" });
+        await Task.Delay(Timeout.Infinite, cancellationToken);
 
-        return new RabbitMqProductEventPublisher(channelSource, TestMappify.Create(), eventIdGenerator, new FixedTimeProvider(OccurredAt), options);
+        return channelLease;
+    }
+
+    private RabbitMqProductEventPublisher CreatePublisher(int publishTimeoutSeconds = 5)
+    {
+        var options = Options.Create(new RabbitMqOptions { ExchangeName = "shop", PublishTimeoutSeconds = publishTimeoutSeconds });
+
+        return new RabbitMqProductEventPublisher(channelProvider, TestMappify.Create(), eventIdGenerator, new FixedTimeProvider(OccurredAt), options);
     }
 }

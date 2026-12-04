@@ -49,13 +49,18 @@ Ein Produkt hat Id, Name (1 bis 200 Zeichen), Beschreibung (optional, höchstens
 | `MongoDb:ProductCollectionName` | Sammlung, Standard `products` |
 | `MongoDb:HealthCheckTimeoutSeconds` | Wartezeit der Prüfung `/health/ready` auf MongoDB in Sekunden (1 bis 60), Standard 5 |
 | `RabbitMq:ExchangeName` | Topic Exchange, an den Ereignisse veröffentlicht werden, Standard `shop` |
-| `RabbitMq:ConnectionRetryDelaySeconds` | Pause zwischen den Versuchen, den Exchange anzulegen, in Sekunden (1 bis 60), Standard 5 |
+| `RabbitMq:ConnectionRetryDelaySeconds` | Pause zwischen den Prüfungen und Versuchen, Verbindung und Channel bereitzustellen, in Sekunden (1 bis 60), Standard 5 |
+| `RabbitMq:PublishTimeoutSeconds` | Wartezeit beim Veröffentlichen auf Channel und Broker in Sekunden (1 bis 60), Standard 5 |
 
 In der Umgebung heißt die Einstellung `MongoDb__ConnectionString`. In `appsettings.Development.json` steht `mongodb://localhost:27017`.
 
 ## Ereignisse
 
-Nach dem Anlegen eines Produkts veröffentlicht der Dienst das Ereignis `product.created` (Routing-Key) an den Exchange `shop`. Der Body enthält Produktnummer, Name und Preis als JSON. Eventkennung, Typ, Zeitpunkt (UTC), `schemaVersion` und `traceparent` stehen in den AMQP-Eigenschaften und Headern. Ein Hintergrundprozess legt den Exchange an und wartet dafür, bis RabbitMQ erreichbar ist. Der Aufruf wartet weder auf die Verarbeitung noch auf die Bestätigung des Brokers. Ist RabbitMQ nicht erreichbar, schlägt das Anlegen nicht fehl. Das Ereignis geht verloren und wird mit Level Error und Eventkennung protokolliert.
+Nach dem Anlegen eines Produkts veröffentlicht der Dienst das Ereignis `product.created` (Routing-Key) an den Exchange `shop`. Der Body enthält Produktnummer, Name und Preis als JSON. Eventkennung, Typ, Zeitpunkt (UTC), `schemaVersion` und `traceparent` stehen in den AMQP-Eigenschaften und Headern.
+
+Der `RabbitMqChannelProvider` (Singleton) besitzt Verbindung und Channel zu RabbitMQ. Ein Hintergrundprozess baut sie beim Start des Dienstes auf und versucht es bei Fehlern mit Pausen erneut, der Dienst startet auch ohne RabbitMQ. Die Verbindung bleibt für die Lebenszeit des Dienstes offen, die automatische Wiederherstellung des Clients stellt sie nach einem Abbruch wieder her. Schließt der Broker nur den Channel, legt der Hintergrundprozess einen neuen an. Der Publisher leiht sich den Channel für die Dauer des Veröffentlichens aus und gibt ihn zurück. Der Aufruf wartet weder auf die Verarbeitung noch auf die Bestätigung des Brokers.
+
+Ist RabbitMQ nicht erreichbar oder dauert es länger als `PublishTimeoutSeconds`, schlägt das Anlegen nicht fehl. Das Ereignis geht verloren und wird mit Level Error und Eventkennung protokolliert.
 
 ## Lokal starten
 

@@ -20,19 +20,17 @@ public sealed class RabbitMqProductEventPublisherIntegrationTests(RabbitMqFixtur
         eventIdGenerator.Generate().Returns(expectedEventId);
         var options = Options.Create(new RabbitMqOptions { ExchangeName = "shop", ConnectionRetryDelaySeconds = 1 });
         var connectionFactory = CreateConnectionFactory();
-        var initializer = new PublisherChannelInitializer(connectionFactory, options);
-        await initializer.StartAsync(CancellationToken.None);
-        await WaitForChannelAsync(initializer);
+        await using var channelProvider = new RabbitMqChannelProvider(connectionFactory, [new ExchangeDeclarationSetup(options)]);
+        await channelProvider.EnsureEstablishedAsync();
         await using var consumerConnection = await connectionFactory.CreateConnectionAsync();
         await using var consumerChannel = await consumerConnection.CreateChannelAsync();
         await consumerChannel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false);
         await consumerChannel.QueueBindAsync(QueueName, "shop", "product.*");
-        var publisher = new RabbitMqProductEventPublisher(initializer, TestMappify.Create(), eventIdGenerator, TimeProvider.System, options);
+        var publisher = new RabbitMqProductEventPublisher(channelProvider, TestMappify.Create(), eventIdGenerator, TimeProvider.System, options);
 
         await publisher.PublishCreatedAsync(expectedProduct);
 
         var actualDelivery = await WaitForMessageAsync(consumerChannel);
-        await initializer.StopAsync(CancellationToken.None);
         Assert.NotNull(actualDelivery);
         Assert.Equal(expectedEventId.ToString(), actualDelivery.BasicProperties.MessageId);
         Assert.Equal("product.created", actualDelivery.RoutingKey);
@@ -50,14 +48,6 @@ public sealed class RabbitMqProductEventPublisherIntegrationTests(RabbitMqFixtur
             Password = rabbitMqFixture.Password,
             RequestedConnectionTimeout = TimeSpan.FromSeconds(5)
         };
-    }
-
-    private static async Task WaitForChannelAsync(PublisherChannelInitializer initializer)
-    {
-        for (var attempt = 0; attempt < 100 && initializer.Channel is null; attempt++)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
-        }
     }
 
     private static async Task<BasicGetResult?> WaitForMessageAsync(IChannel channel)
