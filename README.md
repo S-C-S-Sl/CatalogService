@@ -51,6 +51,8 @@ Ein Produkt hat Id, Name (1 bis 200 Zeichen), Beschreibung (optional, höchstens
 | `RabbitMq:ExchangeName` | Topic Exchange, an den Ereignisse veröffentlicht werden, Standard `shop` |
 | `RabbitMq:ConnectionRetryDelaySeconds` | Pause zwischen den Prüfungen und Versuchen, Verbindung und Channel bereitzustellen, in Sekunden (1 bis 60), Standard 5 |
 | `RabbitMq:PublishTimeoutSeconds` | Wartezeit beim Veröffentlichen auf Channel und Broker in Sekunden (1 bis 60), Standard 5 |
+| `RabbitMq:MaxConnections` | Obergrenze der Verbindungen zu RabbitMQ (1 bis 50), Standard 4 |
+| `RabbitMq:MaxChannelsPerConnection` | Obergrenze der Channels je Verbindung (1 bis 50), Standard 4 |
 
 In der Umgebung heißt die Einstellung `MongoDb__ConnectionString`. In `appsettings.Development.json` steht `mongodb://localhost:27017`.
 
@@ -58,7 +60,11 @@ In der Umgebung heißt die Einstellung `MongoDb__ConnectionString`. In `appsetti
 
 Nach dem Anlegen eines Produkts veröffentlicht der Dienst das Ereignis `product.created` (Routing-Key) an den Exchange `shop`. Der Body enthält Produktnummer, Name und Preis als JSON. Eventkennung, Typ, Zeitpunkt (UTC), `schemaVersion` und `traceparent` stehen in den AMQP-Eigenschaften und Headern.
 
-Der `RabbitMqChannelProvider` (Singleton) besitzt Verbindung und Channel zu RabbitMQ. Ein Hintergrundprozess baut sie beim Start des Dienstes auf und versucht es bei Fehlern mit Pausen erneut, der Dienst startet auch ohne RabbitMQ. Die Verbindung bleibt für die Lebenszeit des Dienstes offen, die automatische Wiederherstellung des Clients stellt sie nach einem Abbruch wieder her. Schließt der Broker nur den Channel, legt der Hintergrundprozess einen neuen an. Der Publisher leiht sich den Channel für die Dauer des Veröffentlichens aus und gibt ihn zurück. Der Aufruf wartet weder auf die Verarbeitung noch auf die Bestätigung des Brokers.
+Der `RabbitMqChannelProvider` (Singleton) besitzt alle Verbindungen und Channels zu RabbitMQ. Wer einen Channel braucht, nennt einen Connection-Schlüssel (`ConnectionKey`, zum Beispiel `publisher`). Gleicher Schlüssel bedeutet gleiche Verbindung, ein anderer Schlüssel eine eigene. Der Provider kennt keine festen Schlüssel, ein weiterer Consumer bekommt mit seinem eigenen Schlüssel eine eigene Verbindung, ohne den Provider zu ändern. Der Schlüssel ist Teil des Verbindungsnamens im Broker (`CatalogService-publisher`). Ein Channel bleibt an der Verbindung, aus der er entstand. Der Provider öffnet Channels bis zu einer Obergrenze je Verbindung und verwendet zurückgegebene Channels wieder. Ist die Obergrenze erreicht, wartet die Anfrage auf einen freien Channel.
+
+Ein Hintergrundprozess baut die Verbindungen der bekannten Schlüssel beim Start des Dienstes auf und prüft sie danach regelmäßig, der Dienst startet auch ohne RabbitMQ. Bekannt sind die Schlüssel, für die ein `IChannelSetup` registriert ist, und die bisher angefragten. Eine Verbindung bleibt für die Lebenszeit des Dienstes offen, die automatische Wiederherstellung des Clients stellt sie nach einem Abbruch wieder her. Schließt der Broker nur einen Channel, wird er verworfen und bei Bedarf neu angelegt. Ein `IChannelSetup` richtet jeden neuen Channel seines Schlüssels ein (für `publisher`: Exchange anlegen und Bestätigungen protokollieren).
+
+Der Publisher leiht sich einen Channel für die Dauer des Veröffentlichens aus und gibt ihn zurück. Der Aufruf wartet weder auf die Verarbeitung noch auf die Bestätigung des Brokers.
 
 Ist RabbitMQ nicht erreichbar oder dauert es länger als `PublishTimeoutSeconds`, schlägt das Anlegen nicht fehl. Das Ereignis geht verloren und wird mit Level Error und Eventkennung protokolliert.
 

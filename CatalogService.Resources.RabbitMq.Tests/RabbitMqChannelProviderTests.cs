@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using RabbitMQ.Client;
@@ -6,86 +7,200 @@ namespace CatalogService.Resources.RabbitMq.Tests;
 
 public sealed class RabbitMqChannelProviderTests
 {
+    private static readonly ConnectionKey ConsumerKey = new("consumer");
+
     private readonly IConnectionFactory connectionFactory = Substitute.For<IConnectionFactory>();
-    private readonly IConnection connection = Substitute.For<IConnection>();
-    private readonly IChannel channel = Substitute.For<IChannel>();
-    private readonly IPublishChannelSetup channelSetup = Substitute.For<IPublishChannelSetup>();
+    private readonly IChannelSetup publisherSetup = Substitute.For<IChannelSetup>();
+    private readonly IChannelSetup consumerSetup = Substitute.For<IChannelSetup>();
+    private readonly List<IConnection> openedConnections = [];
 
     public RabbitMqChannelProviderTests()
     {
-        connectionFactory.CreateConnectionAsync(Arg.Any<CancellationToken>()).Returns(connection);
-        connection.IsOpen.Returns(true);
-        connection.CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>()).Returns(channel);
-        channel.IsOpen.Returns(true);
+        connectionFactory.ClientProvidedName.Returns("CatalogService");
+        connectionFactory.CreateConnectionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(CreateOpenConnection()));
+        publisherSetup.ConnectionKey.Returns(ConnectionKey.Publisher);
+        consumerSetup.ConnectionKey.Returns(ConsumerKey);
     }
 
     [Fact]
-    public async Task AcquireAsync_NothingEstablishedYet_ThrowsException()
+    public async Task AcquireAsync_FirstRequestForKey_OpensConnectionNamedAfterTheKey()
     {
+        var expectedConnectionName = "CatalogService-publisher";
         await using var provider = CreateProvider();
 
-        await Assert.ThrowsAsync<ChannelUnavailableException>(() => provider.AcquireAsync());
+        await using var actualLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+
+        await connectionFactory.Received(1).CreateConnectionAsync(expectedConnectionName, Arg.Any<CancellationToken>());
+        Assert.NotNull(actualLease.Channel);
     }
 
     [Fact]
-    public async Task AcquireAsync_ChannelIsEstablished_ReturnsTheChannel()
+    public async Task AcquireAsync_SameKeyTwice_UsesOneConnectionAndReusesTheChannel()
     {
         await using var provider = CreateProvider();
-        await provider.EnsureEstablishedAsync();
+        var firstLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+        var expectedChannel = firstLease.Channel;
+        await firstLease.DisposeAsync();
 
-        await using var actualLease = await provider.AcquireAsync();
+        await using var actualLease = await provider.AcquireAsync(ConnectionKey.Publisher);
 
-        Assert.Same(channel, actualLease.Channel);
+        Assert.Same(expectedChannel, actualLease.Channel);
+        await connectionFactory.Received(1).CreateConnectionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task EnsureEstablishedAsync_ChannelIsCreated_RunsEverySetupOnTheChannel()
+    public async Task AcquireAsync_DifferentKeys_OpenSeparateConnectionsWithOwnChannels()
     {
         await using var provider = CreateProvider();
 
-        await provider.EnsureEstablishedAsync();
+        await using var publisherLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+        await using var consumerLease = await provider.AcquireAsync(ConsumerKey);
 
-        await channelSetup.Received(1).SetUpAsync(channel, Arg.Any<CancellationToken>());
+        Assert.Equal(2, openedConnections.Count);
+        Assert.NotSame(publisherLease.Channel, consumerLease.Channel);
+        await openedConnections[0].Received(1).CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>());
+        await openedConnections[1].Received(1).CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task EnsureEstablishedAsync_SetupFails_ThrowsExceptionAndProvidesNoChannel()
+    public async Task AcquireAsync_ChannelIsLeased_GivesAnotherChannelOnTheSameConnection()
     {
-        channelSetup.SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("Setup failed"));
-        await using var provider = CreateProvider();
+        await using var provider = CreateProvider(maxChannelsPerConnection: 2);
 
-        await Assert.ThrowsAsync<IOException>(() => provider.EnsureEstablishedAsync());
+        await using var firstLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+        await using var secondLease = await provider.AcquireAsync(ConnectionKey.Publisher);
 
-        await Assert.ThrowsAsync<ChannelUnavailableException>(() => provider.AcquireAsync());
+        Assert.NotSame(firstLease.Channel, secondLease.Channel);
+        Assert.Single(openedConnections);
     }
 
     [Fact]
-    public async Task EnsureEstablishedAsync_CalledTwiceWithOpenChannel_OpensOnlyOneConnectionAndChannel()
+    public async Task AcquireAsync_ChannelLimitIsReached_WaitsUntilAChannelIsReturned()
     {
-        await using var provider = CreateProvider();
+        await using var provider = CreateProvider(maxChannelsPerConnection: 1);
+        var firstLease = await provider.AcquireAsync(ConnectionKey.Publisher);
 
-        await provider.EnsureEstablishedAsync();
-        await provider.EnsureEstablishedAsync();
+        var waitingForSecondLease = provider.AcquireAsync(ConnectionKey.Publisher);
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        var wasWaiting = !waitingForSecondLease.IsCompleted;
+        await firstLease.DisposeAsync();
+        await using var secondLease = await waitingForSecondLease;
 
-        await connectionFactory.Received(1).CreateConnectionAsync(Arg.Any<CancellationToken>());
-        await connection.Received(1).CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>());
+        Assert.True(wasWaiting);
+        Assert.Same(firstLease.Channel, secondLease.Channel);
     }
 
     [Fact]
-    public async Task EnsureEstablishedAsync_ChannelIsClosedButConnectionIsOpen_CreatesNewChannelOnTheSameConnection()
+    public async Task AcquireAsync_ChannelLimitIsReachedAndTokenIsCancelled_ThrowsException()
+    {
+        await using var provider = CreateProvider(maxChannelsPerConnection: 1);
+        await using var firstLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+        using var cancellationSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.AcquireAsync(ConnectionKey.Publisher, cancellationSource.Token));
+    }
+
+    [Fact]
+    public async Task AcquireAsync_ReturnedChannelIsClosed_CreatesNewChannel()
     {
         await using var provider = CreateProvider();
-        await provider.EnsureEstablishedAsync();
-        channel.IsOpen.Returns(false);
-        var newChannel = Substitute.For<IChannel>();
-        newChannel.IsOpen.Returns(true);
-        connection.CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>()).Returns(newChannel);
+        var firstLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+        var closedChannel = firstLease.Channel;
+        closedChannel.IsOpen.Returns(false);
+        await firstLease.DisposeAsync();
+
+        await using var actualLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+
+        Assert.NotSame(closedChannel, actualLease.Channel);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_ConnectionLimitIsReached_ThrowsException()
+    {
+        await using var provider = CreateProvider(maxConnections: 1);
+        await using var publisherLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+
+        await Assert.ThrowsAsync<ChannelUnavailableException>(() => provider.AcquireAsync(ConsumerKey));
+    }
+
+    [Fact]
+    public async Task AcquireAsync_ConnectionCannotBeOpened_FirstCallThrowsAndNextCallFailsFast()
+    {
+        connectionFactory.CreateConnectionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("Connection refused"));
+        await using var provider = CreateProvider();
+
+        await Assert.ThrowsAsync<IOException>(() => provider.AcquireAsync(ConnectionKey.Publisher));
+        await Assert.ThrowsAsync<ChannelUnavailableException>(() => provider.AcquireAsync(ConnectionKey.Publisher));
+
+        await connectionFactory.Received(1).CreateConnectionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AcquireAsync_KeyHasSetup_RunsOnlyTheSetupOfThatKeyOnTheNewChannel()
+    {
+        await using var provider = CreateProvider();
+
+        await using var lease = await provider.AcquireAsync(ConnectionKey.Publisher);
+
+        await publisherSetup.Received(1).SetUpAsync(lease.Channel, Arg.Any<CancellationToken>());
+        await consumerSetup.DidNotReceive().SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AcquireAsync_SetupFails_ThrowsExceptionAndFreesTheSlot()
+    {
+        publisherSetup.SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("Setup failed"));
+        await using var provider = CreateProvider(maxChannelsPerConnection: 1);
+
+        await Assert.ThrowsAsync<IOException>(() => provider.AcquireAsync(ConnectionKey.Publisher));
+        publisherSetup.SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+
+        await using var actualLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+
+        Assert.NotNull(actualLease.Channel);
+    }
+
+    [Fact]
+    public async Task EnsureEstablishedAsync_KeysWithSetupsAreKnown_OpensTheirConnectionsAndWarmsOneChannelEach()
+    {
+        await using var provider = CreateProvider();
 
         await provider.EnsureEstablishedAsync();
 
-        await using var actualLease = await provider.AcquireAsync();
-        Assert.Same(newChannel, actualLease.Channel);
-        await connectionFactory.Received(1).CreateConnectionAsync(Arg.Any<CancellationToken>());
+        Assert.Equal(2, openedConnections.Count);
+        await publisherSetup.Received(1).SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>());
+        await consumerSetup.Received(1).SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EnsureEstablishedAsync_CalledTwice_OpensOnlyOneConnectionAndChannelPerKey()
+    {
+        await using var provider = CreateProvider();
+
+        await provider.EnsureEstablishedAsync();
+        await provider.EnsureEstablishedAsync();
+
+        await connectionFactory.Received(2).CreateConnectionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await publisherSetup.Received(1).SetUpAsync(Arg.Any<IChannel>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EnsureEstablishedAsync_OneKeyCannotConnect_StillEstablishesTheOthersAndTriesAgainNextTime()
+    {
+        connectionFactory.CreateConnectionAsync("CatalogService-publisher", Arg.Any<CancellationToken>())
+            .Returns(
+                _ => throw new IOException("Connection refused"),
+                _ => Task.FromResult(CreateOpenConnection()));
+        await using var provider = CreateProvider();
+
+        await provider.EnsureEstablishedAsync();
+        await provider.EnsureEstablishedAsync();
+
+        await using var publisherLease = await provider.AcquireAsync(ConnectionKey.Publisher);
+        await using var consumerLease = await provider.AcquireAsync(ConsumerKey);
+        Assert.NotNull(publisherLease.Channel);
+        Assert.NotNull(consumerLease.Channel);
     }
 
     [Fact]
@@ -93,63 +208,50 @@ public sealed class RabbitMqChannelProviderTests
     {
         await using var provider = CreateProvider();
         await provider.EnsureEstablishedAsync();
-        connection.IsOpen.Returns(false);
-        channel.IsOpen.Returns(false);
+        openedConnections.ForEach(connection => connection.IsOpen.Returns(false));
 
         await provider.EnsureEstablishedAsync();
 
-        await connectionFactory.Received(1).CreateConnectionAsync(Arg.Any<CancellationToken>());
-        await connection.Received(1).CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>());
+        await connectionFactory.Received(2).CreateConnectionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task EnsureEstablishedAsync_BrokerIsNotReachable_ThrowsExceptionAndTriesAgainOnNextCall()
+    public async Task DisposeAsync_ConnectionsAreOpen_DisposesAllConnections()
     {
-        connectionFactory.CreateConnectionAsync(Arg.Any<CancellationToken>())
-            .Returns(
-                _ => throw new IOException("Connection refused"),
-                _ => Task.FromResult(connection));
-        await using var provider = CreateProvider();
-
-        await Assert.ThrowsAsync<IOException>(() => provider.EnsureEstablishedAsync());
+        var provider = CreateProvider();
         await provider.EnsureEstablishedAsync();
 
-        await using var actualLease = await provider.AcquireAsync();
-        Assert.Same(channel, actualLease.Channel);
+        await provider.DisposeAsync();
+
+        foreach (var connection in openedConnections)
+        {
+            await connection.Received(1).DisposeAsync();
+        }
     }
 
-    [Fact]
-    public async Task AcquireAsync_ChannelIsLeased_WaitsUntilTheLeaseIsReturned()
+    private IConnection CreateOpenConnection()
     {
-        await using var provider = CreateProvider();
-        await provider.EnsureEstablishedAsync();
-        var firstLease = await provider.AcquireAsync();
+        var connection = Substitute.For<IConnection>();
+        connection.IsOpen.Returns(true);
+        connection.CreateChannelAsync(Arg.Any<CreateChannelOptions?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(CreateOpenChannel()));
+        openedConnections.Add(connection);
 
-        var waitingForSecondLease = provider.AcquireAsync();
-        await Task.Delay(TimeSpan.FromMilliseconds(200));
-        var wasWaiting = !waitingForSecondLease.IsCompleted;
-        await firstLease.DisposeAsync();
-        await using var secondLease = await waitingForSecondLease;
-
-        Assert.True(wasWaiting);
-        Assert.Same(channel, secondLease.Channel);
+        return connection;
     }
 
-    [Fact]
-    public async Task AcquireAsync_ChannelWasClosedWhileLeased_ThrowsExceptionAfterTheLeaseIsReturned()
+    private static IChannel CreateOpenChannel()
     {
-        await using var provider = CreateProvider();
-        await provider.EnsureEstablishedAsync();
-        var lease = await provider.AcquireAsync();
-        channel.IsOpen.Returns(false);
+        var channel = Substitute.For<IChannel>();
+        channel.IsOpen.Returns(true);
 
-        await lease.DisposeAsync();
-
-        await Assert.ThrowsAsync<ChannelUnavailableException>(() => provider.AcquireAsync());
+        return channel;
     }
 
-    private RabbitMqChannelProvider CreateProvider()
+    private RabbitMqChannelProvider CreateProvider(int maxConnections = 4, int maxChannelsPerConnection = 4)
     {
-        return new RabbitMqChannelProvider(connectionFactory, [channelSetup]);
+        var options = Options.Create(new RabbitMqOptions { MaxConnections = maxConnections, MaxChannelsPerConnection = maxChannelsPerConnection });
+
+        return new RabbitMqChannelProvider(connectionFactory, [publisherSetup, consumerSetup], options);
     }
 }

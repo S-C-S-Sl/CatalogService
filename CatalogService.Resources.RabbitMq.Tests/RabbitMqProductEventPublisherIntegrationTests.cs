@@ -20,7 +20,7 @@ public sealed class RabbitMqProductEventPublisherIntegrationTests(RabbitMqFixtur
         eventIdGenerator.Generate().Returns(expectedEventId);
         var options = Options.Create(new RabbitMqOptions { ExchangeName = "shop", ConnectionRetryDelaySeconds = 1 });
         var connectionFactory = CreateConnectionFactory();
-        await using var channelProvider = new RabbitMqChannelProvider(connectionFactory, [new ExchangeDeclarationSetup(options)]);
+        await using var channelProvider = new RabbitMqChannelProvider(connectionFactory, [new ExchangeDeclarationSetup(options)], options);
         await channelProvider.EnsureEstablishedAsync();
         await using var consumerConnection = await connectionFactory.CreateConnectionAsync();
         await using var consumerChannel = await consumerConnection.CreateChannelAsync();

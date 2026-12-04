@@ -1,3 +1,3 @@
 namespace CatalogService.Resources.RabbitMq;
 
-public sealed class ChannelUnavailableException() : Exception("There is currently no usable channel to RabbitMQ");
+public sealed class ChannelUnavailableException(string message) : Exception(message);

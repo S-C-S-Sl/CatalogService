@@ -32,4 +32,10 @@ public sealed class RabbitMqOptions
 
     [Range(1, 60)]
     public int PublishTimeoutSeconds { get; set; } = 5;
+
+    [Range(1, 50)]
+    public int MaxConnections { get; set; } = 4;
+
+    [Range(1, 50)]
+    public int MaxChannelsPerConnection { get; set; } = 4;
 }

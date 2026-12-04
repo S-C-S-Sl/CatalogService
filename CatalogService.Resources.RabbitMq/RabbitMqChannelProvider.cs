@@ -1,75 +1,180 @@
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using Serilog;
 
 namespace CatalogService.Resources.RabbitMq;
 
-public sealed class RabbitMqChannelProvider(IConnectionFactory connectionFactory, IEnumerable<IPublishChannelSetup> channelSetups)
-    : IRabbitMqChannelProvider, IChannelEstablisher, IAsyncDisposable
+public sealed class RabbitMqChannelProvider(
+    IConnectionFactory connectionFactory,
+    IEnumerable<IChannelSetup> channelSetups,
+    IOptions<RabbitMqOptions> options) : IRabbitMqChannelProvider, IChannelEstablisher, IAsyncDisposable
 {
     private static readonly ILogger Logger = Log.ForContext<RabbitMqChannelProvider>();
 
-    private readonly SemaphoreSlim _accessLock = new(1, 1);
-    private volatile IConnection? _connection;
-    private volatile IChannel? _channel;
+    private readonly object _entriesGate = new();
+    private readonly Dictionary<ConnectionKey, ConnectionEntry> _entries = [];
 
-    public async Task<IChannelLease> AcquireAsync(CancellationToken cancellationToken = default)
+    public async Task<IChannelLease> AcquireAsync(ConnectionKey connectionKey, CancellationToken cancellationToken = default)
     {
-        await _accessLock.WaitAsync(cancellationToken);
+        var (entry, isNewEntry) = GetOrCreateEntry(connectionKey);
 
-        var channel = _channel;
-
-        if (channel is not { IsOpen: true })
+        if (isNewEntry)
         {
-            _accessLock.Release();
-
-            throw new ChannelUnavailableException();
+            await EnsureConnectionAsync(connectionKey, entry, cancellationToken);
         }
 
-        return new ChannelLease(channel, ReleaseAsync);
+        var connection = entry.Connection;
+
+        if (connection is not { IsOpen: true })
+        {
+            throw new ChannelUnavailableException($"There is currently no open connection '{connectionKey.Name}' to RabbitMQ");
+        }
+
+        await entry.ChannelSlots.WaitAsync(cancellationToken);
+
+        try
+        {
+            var channel = await TakeOrCreateChannelAsync(connectionKey, entry, connection, cancellationToken);
+
+            return new ChannelLease(channel, leasedChannel => ReleaseAsync(entry, leasedChannel));
+        }
+        catch
+        {
+            entry.ChannelSlots.Release();
+            throw;
+        }
     }
 
     public async Task EnsureEstablishedAsync(CancellationToken cancellationToken = default)
     {
-        var connection = _connection ?? await OpenConnectionAsync(cancellationToken);
-
-        if (!connection.IsOpen || _channel is { IsOpen: true })
+        foreach (var connectionKey in FindKnownConnectionKeys())
         {
-            return;
+            await TryEnsureEstablishedAsync(connectionKey, cancellationToken);
         }
-
-        var newChannel = await CreateChannelAsync(connection, cancellationToken);
-        await ReplaceChannelAsync(newChannel, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
     {
-        var connection = _connection;
-
-        if (connection is not null)
+        foreach (var entry in SnapshotEntries())
         {
-            await connection.DisposeAsync();
+            var connection = entry.Connection;
+
+            if (connection is not null)
+            {
+                await connection.DisposeAsync();
+            }
+        }
+    }
+
+    private (ConnectionEntry Entry, bool IsNewEntry) GetOrCreateEntry(ConnectionKey connectionKey)
+    {
+        lock (_entriesGate)
+        {
+            if (_entries.TryGetValue(connectionKey, out var existingEntry))
+            {
+                return (existingEntry, false);
+            }
+
+            if (_entries.Count >= options.Value.MaxConnections)
+            {
+                throw new ChannelUnavailableException($"The limit of {options.Value.MaxConnections} connections to RabbitMQ is reached");
+            }
+
+            var newEntry = new ConnectionEntry(options.Value.MaxChannelsPerConnection);
+            _entries.Add(connectionKey, newEntry);
+
+            return (newEntry, true);
+        }
+    }
+
+    private IReadOnlyList<ConnectionKey> FindKnownConnectionKeys()
+    {
+        lock (_entriesGate)
+        {
+            return channelSetups
+                .Select(channelSetup => channelSetup.ConnectionKey)
+                .Concat(_entries.Keys)
+                .Distinct()
+                .ToList();
+        }
+    }
+
+    private IReadOnlyList<ConnectionEntry> SnapshotEntries()
+    {
+        lock (_entriesGate)
+        {
+            return _entries.Values.ToList();
+        }
+    }
+
+    private async Task TryEnsureEstablishedAsync(ConnectionKey connectionKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (entry, _) = GetOrCreateEntry(connectionKey);
+            await EnsureConnectionAsync(connectionKey, entry, cancellationToken);
+            await EnsureChannelExistsAsync(connectionKey, entry, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.Warning(exception, "Connection '{ConnectionName}' to RabbitMQ is not ready", connectionKey.Name);
+        }
+    }
+
+    private async Task EnsureConnectionAsync(ConnectionKey connectionKey, ConnectionEntry entry, CancellationToken cancellationToken)
+    {
+        await entry.ConnectionLock.WaitAsync(cancellationToken);
+
+        try
+        {
+            if (entry.Connection is null)
+            {
+                entry.Connection = await connectionFactory.CreateConnectionAsync(CreateConnectionName(connectionKey), cancellationToken);
+                Logger.Information("Connection '{ConnectionName}' to RabbitMQ is open", connectionKey.Name);
+            }
+        }
+        finally
+        {
+            entry.ConnectionLock.Release();
+        }
+    }
+
+    private async Task EnsureChannelExistsAsync(ConnectionKey connectionKey, ConnectionEntry entry, CancellationToken cancellationToken)
+    {
+        var connection = entry.Connection;
+
+        if (connection is not { IsOpen: true } || entry.ChannelCount > 0)
+        {
+            return;
         }
 
-        _accessLock.Dispose();
+        var channel = await CreateChannelAsync(connectionKey, connection, cancellationToken);
+        entry.AddFree(channel);
     }
 
-    private async Task<IConnection> OpenConnectionAsync(CancellationToken cancellationToken)
+    private async Task<IChannel> TakeOrCreateChannelAsync(ConnectionKey connectionKey, ConnectionEntry entry, IConnection connection, CancellationToken cancellationToken)
     {
-        var connection = await connectionFactory.CreateConnectionAsync(cancellationToken);
-        _connection = connection;
-        Logger.Information("Connection to RabbitMQ is open");
+        var freeChannel = entry.TakeOpenFreeChannel();
 
-        return connection;
+        if (freeChannel is not null)
+        {
+            return freeChannel;
+        }
+
+        var newChannel = await CreateChannelAsync(connectionKey, connection, cancellationToken);
+        entry.Add(newChannel);
+
+        return newChannel;
     }
 
-    private async Task<IChannel> CreateChannelAsync(IConnection connection, CancellationToken cancellationToken)
+    private async Task<IChannel> CreateChannelAsync(ConnectionKey connectionKey, IConnection connection, CancellationToken cancellationToken)
     {
         var channelOptions = new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: false);
         var channel = await connection.CreateChannelAsync(channelOptions, cancellationToken);
 
         try
         {
-            await SetUpChannelAsync(channel, cancellationToken);
+            await SetUpChannelAsync(connectionKey, channel, cancellationToken);
         }
         catch
         {
@@ -80,47 +185,23 @@ public sealed class RabbitMqChannelProvider(IConnectionFactory connectionFactory
         return channel;
     }
 
-    private async Task SetUpChannelAsync(IChannel channel, CancellationToken cancellationToken)
+    private async Task SetUpChannelAsync(ConnectionKey connectionKey, IChannel channel, CancellationToken cancellationToken)
     {
-        foreach (var channelSetup in channelSetups)
+        foreach (var channelSetup in channelSetups.Where(setup => setup.ConnectionKey == connectionKey))
         {
             await channelSetup.SetUpAsync(channel, cancellationToken);
         }
     }
 
-    private async Task ReplaceChannelAsync(IChannel newChannel, CancellationToken cancellationToken)
+    private string CreateConnectionName(ConnectionKey connectionKey)
     {
-        await _accessLock.WaitAsync(cancellationToken);
-
-        IChannel? previousChannel;
-
-        try
-        {
-            previousChannel = _channel;
-            _channel = newChannel;
-        }
-        finally
-        {
-            _accessLock.Release();
-        }
-
-        Logger.Information("Channel to RabbitMQ is ready");
-
-        if (previousChannel is not null)
-        {
-            await previousChannel.DisposeAsync();
-        }
+        return $"{connectionFactory.ClientProvidedName}-{connectionKey.Name}";
     }
 
-    private ValueTask ReleaseAsync(IChannel channel)
+    private static ValueTask ReleaseAsync(ConnectionEntry entry, IChannel channel)
     {
-        if (!channel.IsOpen && ReferenceEquals(_channel, channel))
-        {
-            _channel = null;
-            Logger.Warning("Channel to RabbitMQ was closed and is discarded");
-        }
-
-        _accessLock.Release();
+        entry.Return(channel);
+        entry.ChannelSlots.Release();
 
         return ValueTask.CompletedTask;
     }

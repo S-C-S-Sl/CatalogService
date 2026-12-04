@@ -4,9 +4,17 @@ using Serilog;
 
 namespace CatalogService.Resources.RabbitMq;
 
-public sealed class PublisherConfirmationLoggingSetup : IPublishChannelSetup
+public sealed class PublisherConfirmationLoggingSetup : IChannelSetup
 {
     private static readonly ILogger Logger = Log.ForContext<PublisherConfirmationLoggingSetup>();
+
+    public ConnectionKey ConnectionKey
+    {
+        get
+        {
+            return ConnectionKey.Publisher;
+        }
+    }
 
     public Task SetUpAsync(IChannel channel, CancellationToken cancellationToken = default)
     {

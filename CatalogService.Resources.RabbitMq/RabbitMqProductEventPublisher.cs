@@ -42,7 +42,7 @@ public sealed class RabbitMqProductEventPublisher(
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(TimeSpan.FromSeconds(options.Value.PublishTimeoutSeconds));
 
-        await using var channelLease = await channelProvider.AcquireAsync(timeoutSource.Token);
+        await using var channelLease = await channelProvider.AcquireAsync(ConnectionKey.Publisher, timeoutSource.Token);
         await channelLease.Channel.BasicPublishAsync(options.Value.ExchangeName, ProductCreatedEventType, mandatory: false, properties, body, timeoutSource.Token);
 
         Logger.Information("Event {EventId} {EventType} for product {ProductId} published", eventId, ProductCreatedEventType, product.Id);

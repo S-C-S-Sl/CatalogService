@@ -23,8 +23,8 @@ public static class RabbitMqServiceCollectionExtensions
         services.AddSingleton<RabbitMqChannelProvider>();
         services.AddSingleton<IRabbitMqChannelProvider>(serviceProvider => serviceProvider.GetRequiredService<RabbitMqChannelProvider>());
         services.AddSingleton<IChannelEstablisher>(serviceProvider => serviceProvider.GetRequiredService<RabbitMqChannelProvider>());
-        services.AddSingleton<IPublishChannelSetup, ExchangeDeclarationSetup>();
-        services.AddSingleton<IPublishChannelSetup, PublisherConfirmationLoggingSetup>();
+        services.AddSingleton<IChannelSetup, ExchangeDeclarationSetup>();
+        services.AddSingleton<IChannelSetup, PublisherConfirmationLoggingSetup>();
         services.AddHostedService<ChannelProviderBackgroundService>();
         services.AddSingleton<IProductEventPublisher, RabbitMqProductEventPublisher>();
         services.AddHealthChecks()
