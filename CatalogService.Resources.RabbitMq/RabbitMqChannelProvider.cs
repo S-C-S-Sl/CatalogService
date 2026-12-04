@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 using Serilog;
 
 namespace CatalogService.Resources.RabbitMq;
@@ -121,7 +122,18 @@ public sealed class RabbitMqChannelProvider(
             return new ConnectionStatus(connectionKey, false, null);
         }
 
-        return new ConnectionStatus(connectionKey, entry.Connection is { IsOpen: true }, entry.LastFailure);
+        var connection = entry.Connection;
+        var isOpen = connection is { IsOpen: true };
+        var failure = entry.LastFailure ?? (isOpen ? null : CreateFailureFromCloseReason(connection));
+
+        return new ConnectionStatus(connectionKey, isOpen, failure);
+    }
+
+    private static Exception? CreateFailureFromCloseReason(IConnection? connection)
+    {
+        var closeReason = connection?.CloseReason;
+
+        return closeReason is null ? null : new OperationInterruptedException(closeReason);
     }
 
     private IReadOnlyList<ConnectionEntry> SnapshotEntries()
