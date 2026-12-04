@@ -1,5 +1,7 @@
+using Mappify;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -15,6 +17,17 @@ public static class RabbitMqServiceCollectionExtensions
             .ValidateDataAnnotations();
 
         services.AddSingleton<IConnectionFactory>(CreateConnectionFactory);
+        services.AddMappifyProfile<ProductMessageMappingProfile>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IEventIdGenerator, GuidEventIdGenerator>();
+        services.AddSingleton<RabbitMqChannelProvider>();
+        services.AddSingleton<IRabbitMqChannelProvider>(serviceProvider => serviceProvider.GetRequiredService<RabbitMqChannelProvider>());
+        services.AddSingleton<IChannelEstablisher>(serviceProvider => serviceProvider.GetRequiredService<RabbitMqChannelProvider>());
+        services.AddSingleton<IRabbitMqConnectionStatusSource>(serviceProvider => serviceProvider.GetRequiredService<RabbitMqChannelProvider>());
+        services.AddSingleton<IChannelSetup, ExchangeDeclarationSetup>();
+        services.AddSingleton<IChannelSetup, PublisherConfirmationLoggingSetup>();
+        services.AddHostedService<ChannelProviderBackgroundService>();
+        services.AddSingleton<IProductEventPublisher, RabbitMqProductEventPublisher>();
         services.AddHealthChecks()
             .AddCheck<RabbitMqHealthCheck>("rabbitmq", HealthStatus.Unhealthy, ["ready"]);
 
@@ -33,6 +46,8 @@ public static class RabbitMqServiceCollectionExtensions
             UserName = options.UserName,
             Password = options.Password,
             ClientProvidedName = "CatalogService",
+            AutomaticRecoveryEnabled = true,
+            TopologyRecoveryEnabled = true,
             RequestedConnectionTimeout = TimeSpan.FromSeconds(options.ConnectionTimeoutSeconds)
         };
     }

@@ -1,38 +1,39 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using RabbitMQ.Client;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client.Exceptions;
 
 namespace CatalogService.Resources.RabbitMq;
 
-public sealed class RabbitMqHealthCheck(IConnectionFactory connectionFactory) : IHealthCheck
+public sealed class RabbitMqHealthCheck(IRabbitMqConnectionStatusSource statusSource, IOptions<RabbitMqOptions> options) : IHealthCheck
 {
     private const ushort AccessRefusedReplyCode = 403;
     private const ushort NotAllowedReplyCode = 530;
 
-    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            await using var connection = await connectionFactory.CreateConnectionAsync(cancellationToken);
-            await using var channel = await connection.CreateChannelAsync(cancellationToken: cancellationToken);
+        var unhealthyStatus = statusSource
+            .GetStatuses()
+            .FirstOrDefault(status => !status.IsOpen || status.LastFailure is not null);
 
-            return HealthCheckResult.Healthy("RabbitMQ ist erreichbar und der Virtual Host existiert");
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        if (unhealthyStatus is null)
         {
-            return CreateUnhealthyResult(exception);
+            return Task.FromResult(HealthCheckResult.Healthy("RabbitMQ ist erreichbar und der Virtual Host existiert"));
         }
+
+        return Task.FromResult(CreateUnhealthyResult(unhealthyStatus));
     }
 
-    private HealthCheckResult CreateUnhealthyResult(Exception exception)
+    private HealthCheckResult CreateUnhealthyResult(ConnectionStatus status)
     {
-        var virtualHost = connectionFactory.VirtualHost;
+        var virtualHost = options.Value.VirtualHost;
+        var failure = status.LastFailure;
+        var replyCode = failure is null ? null : FindReplyCode(failure);
 
-        return FindReplyCode(exception) switch
+        return replyCode switch
         {
-            NotAllowedReplyCode => HealthCheckResult.Unhealthy($"Der Virtual Host '{virtualHost}' existiert nicht", exception),
-            AccessRefusedReplyCode => HealthCheckResult.Unhealthy($"Der Zugriff auf den Virtual Host '{virtualHost}' ist nicht erlaubt", exception),
-            _ => HealthCheckResult.Unhealthy("RabbitMQ ist nicht erreichbar", exception)
+            NotAllowedReplyCode => HealthCheckResult.Unhealthy($"Der Virtual Host '{virtualHost}' existiert nicht", failure),
+            AccessRefusedReplyCode => HealthCheckResult.Unhealthy($"Der Zugriff auf den Virtual Host '{virtualHost}' ist nicht erlaubt", failure),
+            _ => HealthCheckResult.Unhealthy("RabbitMQ ist nicht erreichbar", failure)
         };
     }
 

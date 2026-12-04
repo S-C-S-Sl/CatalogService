@@ -5,7 +5,7 @@ using Serilog;
 
 namespace CatalogService.Interactors;
 
-public sealed class ProductInteractor(IProductRepository productRepository, IMappify mappify) : IProductInteractor
+public sealed class ProductInteractor(IProductRepository productRepository, IProductEventPublisher productEventPublisher, IMappify mappify) : IProductInteractor
 {
     private static readonly ILogger Logger = Log.ForContext<ProductInteractor>();
 
@@ -31,6 +31,7 @@ public sealed class ProductInteractor(IProductRepository productRepository, IMap
         var product = mappify.Map<Product>(request);
         Logger.Information("Produkt {ProductId} wird angelegt", product.Id);
         await productRepository.AddAsync(product, cancellationToken);
+        await productEventPublisher.PublishCreatedAsync(product);
 
         return mappify.Map<ProductDto>(product);
     }
