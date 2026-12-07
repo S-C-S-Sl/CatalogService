@@ -2,6 +2,8 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
+using RabbitMQ.Client.Exceptions;
 
 namespace CatalogService.Resources.RabbitMq.Tests;
 
@@ -299,6 +301,24 @@ public sealed class RabbitMqChannelProviderTests
         var publisherStatus = provider.GetStatuses().Single(status => status.ConnectionKey == ConnectionKey.Publisher);
         Assert.True(publisherStatus.IsOpen);
         Assert.NotNull(publisherStatus.LastFailure);
+    }
+
+    [Fact]
+    public async Task GetStatuses_BrokerClosedTheConnectionRightAfterOpening_ReportsTheCloseReasonAsFailure()
+    {
+        var expectedReplyCode = (ushort)530;
+        var closedConnection = Substitute.For<IConnection>();
+        closedConnection.IsOpen.Returns(false);
+        closedConnection.CloseReason.Returns(new ShutdownEventArgs(ShutdownInitiator.Peer, expectedReplyCode, "NOT_ALLOWED - vhost does not exist"));
+        connectionFactory.CreateConnectionAsync("CatalogService-publisher", Arg.Any<CancellationToken>()).Returns(closedConnection);
+        await using var provider = CreateProvider();
+
+        await provider.EnsureEstablishedAsync();
+
+        var publisherStatus = provider.GetStatuses().Single(status => status.ConnectionKey == ConnectionKey.Publisher);
+        Assert.False(publisherStatus.IsOpen);
+        var actualFailure = Assert.IsType<OperationInterruptedException>(publisherStatus.LastFailure);
+        Assert.Equal(expectedReplyCode, actualFailure.ShutdownReason?.ReplyCode);
     }
 
     private IConnection CreateOpenConnection()
