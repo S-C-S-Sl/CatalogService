@@ -9,8 +9,8 @@ Branch `feature/CWS-2-produkte-speichern`, aufbauend auf `feature/create-api`. J
 | Bereich | Stand |
 |---|---|
 | Produkte anlegen, abrufen, ändern, löschen, auflisten | umgesetzt, gespeichert in MongoDB |
-| Unit-Tests (Api, Logic, Interactors) | 36 Tests, grün |
-| Container-Tests gegen MongoDB (`mongo:8.3`) | 9 Tests; vor der Umbenennung des API-Projekts und der Umstellung auf `IAsyncEnumerable` grün, danach noch nicht wieder ausgeführt |
+| Unit-Tests (Api, Logic, Interactors) | 60 Tests, grün |
+| Container-Tests gegen MongoDB (`mongo:8.3`) | 16 Tests, grün |
 | Docker-Image | nach der Umbenennung des API-Projekts noch nicht gebaut |
 | Automatische Tests über HTTP gegen den laufenden Dienst | nicht vorhanden (CWS-3) |
 

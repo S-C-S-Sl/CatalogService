@@ -12,12 +12,21 @@ public sealed class ProductsControllerTests
     private static readonly Guid ProductId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private static readonly ProductDto ExampleProduct = new(ProductId, "Kaffee", "Gemahlen", 4.99m);
 
-    private readonly IProductInteractor productInteractor = Substitute.For<IProductInteractor>();
+    private readonly IProductQueryInteractor productQueryInteractor = Substitute.For<IProductQueryInteractor>();
+    private readonly ICreateProductInteractor createProductInteractor = Substitute.For<ICreateProductInteractor>();
+    private readonly IChangeProductMetadataInteractor changeProductMetadataInteractor = Substitute.For<IChangeProductMetadataInteractor>();
+    private readonly IChangeProductPriceInteractor changeProductPriceInteractor = Substitute.For<IChangeProductPriceInteractor>();
+    private readonly IDeleteProductInteractor deleteProductInteractor = Substitute.For<IDeleteProductInteractor>();
     private readonly ProductsController productsController;
 
     public ProductsControllerTests()
     {
-        productsController = new ProductsController(productInteractor);
+        productsController = new ProductsController(
+            productQueryInteractor,
+            createProductInteractor,
+            changeProductMetadataInteractor,
+            changeProductPriceInteractor,
+            deleteProductInteractor);
     }
 
     [Fact]
@@ -25,7 +34,7 @@ public sealed class ProductsControllerTests
     {
         var expectedStatusCode = StatusCodes.Status200OK;
         ProductDto[] expectedProducts = [ExampleProduct];
-        productInteractor.GetAllAsync(Arg.Any<CancellationToken>()).Returns(expectedProducts.ToAsyncEnumerable());
+        productQueryInteractor.GetAllAsync(Arg.Any<CancellationToken>()).Returns(expectedProducts.ToAsyncEnumerable());
 
         var actualResponse = await productsController.GetAll(CancellationToken.None);
 
@@ -39,7 +48,7 @@ public sealed class ProductsControllerTests
     {
         var expectedStatusCode = StatusCodes.Status200OK;
         ProductDto[] noProducts = [];
-        productInteractor.GetAllAsync(Arg.Any<CancellationToken>()).Returns(noProducts.ToAsyncEnumerable());
+        productQueryInteractor.GetAllAsync(Arg.Any<CancellationToken>()).Returns(noProducts.ToAsyncEnumerable());
 
         var actualResponse = await productsController.GetAll(CancellationToken.None);
 
@@ -53,7 +62,7 @@ public sealed class ProductsControllerTests
     {
         var expectedStatusCode = StatusCodes.Status200OK;
         var expectedProduct = ExampleProduct;
-        productInteractor.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns(expectedProduct);
+        productQueryInteractor.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns(expectedProduct);
 
         var actualResponse = await productsController.Get(ProductId, CancellationToken.None);
 
@@ -66,7 +75,7 @@ public sealed class ProductsControllerTests
     public async Task Get_ProductDoesNotExist_ReturnsStatus404()
     {
         var expectedStatusCode = StatusCodes.Status404NotFound;
-        productInteractor.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
+        productQueryInteractor.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
 
         var actualResponse = await productsController.Get(ProductId, CancellationToken.None);
 
@@ -82,7 +91,7 @@ public sealed class ProductsControllerTests
 
         await productsController.Get(expectedId, cancellationTokenSource.Token);
 
-        await productInteractor.Received(1).GetAsync(expectedId, cancellationTokenSource.Token);
+        await productQueryInteractor.Received(1).GetAsync(expectedId, cancellationTokenSource.Token);
     }
 
     [Fact]
@@ -91,7 +100,7 @@ public sealed class ProductsControllerTests
         var expectedStatusCode = StatusCodes.Status201Created;
         var expectedProduct = ExampleProduct;
         var request = new CreateProductRequest("Kaffee", "Gemahlen", 4.99m);
-        productInteractor.CreateAsync(request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
+        createProductInteractor.ExecuteAsync(request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
 
         var actualResponse = await productsController.Create(request, CancellationToken.None);
 
@@ -106,7 +115,7 @@ public sealed class ProductsControllerTests
         var expectedRouteName = nameof(ProductsController.Get);
         var expectedId = ProductId;
         var request = new CreateProductRequest("Kaffee", "Gemahlen", 4.99m);
-        productInteractor.CreateAsync(request, Arg.Any<CancellationToken>()).Returns(ExampleProduct);
+        createProductInteractor.ExecuteAsync(request, Arg.Any<CancellationToken>()).Returns(ExampleProduct);
 
         var actualResponse = await productsController.Create(request, CancellationToken.None);
 
@@ -119,11 +128,11 @@ public sealed class ProductsControllerTests
     public async Task Create_RequestIsValid_PassesRequestToInteractor()
     {
         var expectedRequest = new CreateProductRequest("Kaffee", "Gemahlen", 4.99m);
-        productInteractor.CreateAsync(expectedRequest, Arg.Any<CancellationToken>()).Returns(ExampleProduct);
+        createProductInteractor.ExecuteAsync(expectedRequest, Arg.Any<CancellationToken>()).Returns(ExampleProduct);
 
         await productsController.Create(expectedRequest, CancellationToken.None);
 
-        await productInteractor.Received(1).CreateAsync(expectedRequest, Arg.Any<CancellationToken>());
+        await createProductInteractor.Received(1).ExecuteAsync(expectedRequest, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -132,7 +141,7 @@ public sealed class ProductsControllerTests
         var expectedStatusCode = StatusCodes.Status200OK;
         var expectedProduct = ExampleProduct;
         var request = new UpdateProductMetadataRequest("Kaffee", "Gemahlen");
-        productInteractor.ChangeMetadataAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
+        changeProductMetadataInteractor.ExecuteAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
 
         var actualResponse = await productsController.ChangeMetadata(ProductId, request, CancellationToken.None);
 
@@ -146,7 +155,7 @@ public sealed class ProductsControllerTests
     {
         var expectedStatusCode = StatusCodes.Status404NotFound;
         var request = new UpdateProductMetadataRequest("Kaffee", "Gemahlen");
-        productInteractor.ChangeMetadataAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
+        changeProductMetadataInteractor.ExecuteAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
 
         var actualResponse = await productsController.ChangeMetadata(ProductId, request, CancellationToken.None);
 
@@ -162,7 +171,7 @@ public sealed class ProductsControllerTests
 
         await productsController.ChangeMetadata(expectedId, expectedRequest, CancellationToken.None);
 
-        await productInteractor.Received(1).ChangeMetadataAsync(expectedId, expectedRequest, Arg.Any<CancellationToken>());
+        await changeProductMetadataInteractor.Received(1).ExecuteAsync(expectedId, expectedRequest, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -171,7 +180,7 @@ public sealed class ProductsControllerTests
         var expectedStatusCode = StatusCodes.Status200OK;
         var expectedProduct = ExampleProduct;
         var request = new ChangeProductPriceRequest(4.99m);
-        productInteractor.ChangePriceAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
+        changeProductPriceInteractor.ExecuteAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
 
         var actualResponse = await productsController.ChangePrice(ProductId, request, CancellationToken.None);
 
@@ -186,7 +195,7 @@ public sealed class ProductsControllerTests
         var expectedStatusCode = StatusCodes.Status404NotFound;
         var expectedDetail = $"Das Produkt {ProductId} existiert nicht.";
         var request = new ChangeProductPriceRequest(4.99m);
-        productInteractor.ChangePriceAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
+        changeProductPriceInteractor.ExecuteAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
 
         var actualResponse = await productsController.ChangePrice(ProductId, request, CancellationToken.None);
 
@@ -204,14 +213,14 @@ public sealed class ProductsControllerTests
 
         await productsController.ChangePrice(expectedId, expectedRequest, CancellationToken.None);
 
-        await productInteractor.Received(1).ChangePriceAsync(expectedId, expectedRequest, Arg.Any<CancellationToken>());
+        await changeProductPriceInteractor.Received(1).ExecuteAsync(expectedId, expectedRequest, Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task Delete_ProductExisted_ReturnsStatus204()
     {
         var expectedStatusCode = StatusCodes.Status204NoContent;
-        productInteractor.DeleteAsync(ProductId, Arg.Any<CancellationToken>()).Returns(true);
+        deleteProductInteractor.ExecuteAsync(ProductId, Arg.Any<CancellationToken>()).Returns(true);
 
         var actualResponse = await productsController.Delete(ProductId, CancellationToken.None);
 
@@ -223,7 +232,7 @@ public sealed class ProductsControllerTests
     public async Task Delete_ProductDidNotExist_ReturnsStatus404()
     {
         var expectedStatusCode = StatusCodes.Status404NotFound;
-        productInteractor.DeleteAsync(ProductId, Arg.Any<CancellationToken>()).Returns(false);
+        deleteProductInteractor.ExecuteAsync(ProductId, Arg.Any<CancellationToken>()).Returns(false);
 
         var actualResponse = await productsController.Delete(ProductId, CancellationToken.None);
 

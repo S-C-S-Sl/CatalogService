@@ -98,7 +98,7 @@ namespace CatalogService.Api
             builder.Services.AddMappifyProfile<ProductMappingProfile>();
             builder.Services.AddMongoDbResources(builder.Configuration);
             builder.Services.AddRabbitMqResources(builder.Configuration);
-            builder.Services.AddSingleton<IProductInteractor, ProductInteractor>();
+            builder.Services.AddProductInteractors();
         }
 
         private static void ConfigureRequestPipeline(WebApplication app)
