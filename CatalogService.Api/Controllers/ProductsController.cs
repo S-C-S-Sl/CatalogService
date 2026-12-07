@@ -1,5 +1,6 @@
 ﻿using Asp.Versioning;
 using CatalogService.Interactors;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CatalogService.Api.Controllers
@@ -23,7 +24,7 @@ namespace CatalogService.Api.Controllers
             var product = await productInteractor.GetAsync(id, cancellationToken);
             if (product is null)
             {
-                return NotFound();
+                return ProductNotFound(id);
             }
 
             return Ok(product);
@@ -38,12 +39,24 @@ namespace CatalogService.Api.Controllers
         }
 
         [HttpPut("{id:guid}")]
-        public async Task<ActionResult<ProductDto>> Update(Guid id, UpdateProductRequest request, CancellationToken cancellationToken)
+        public async Task<ActionResult<ProductDto>> ChangeMetadata(Guid id, UpdateProductMetadataRequest request, CancellationToken cancellationToken)
         {
-            var product = await productInteractor.UpdateAsync(id, request, cancellationToken);
+            var product = await productInteractor.ChangeMetadataAsync(id, request, cancellationToken);
             if (product is null)
             {
-                return NotFound();
+                return ProductNotFound(id);
+            }
+
+            return Ok(product);
+        }
+
+        [HttpPut("{id:guid}/price")]
+        public async Task<ActionResult<ProductDto>> ChangePrice(Guid id, ChangeProductPriceRequest request, CancellationToken cancellationToken)
+        {
+            var product = await productInteractor.ChangePriceAsync(id, request, cancellationToken);
+            if (product is null)
+            {
+                return ProductNotFound(id);
             }
 
             return Ok(product);
@@ -55,10 +68,22 @@ namespace CatalogService.Api.Controllers
             var wasDeleted = await productInteractor.DeleteAsync(id, cancellationToken);
             if (!wasDeleted)
             {
-                return NotFound();
+                return ProductNotFound(id);
             }
 
             return NoContent();
+        }
+
+        private NotFoundObjectResult ProductNotFound(Guid id)
+        {
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Produkt nicht gefunden",
+                Detail = $"Das Produkt {id} existiert nicht."
+            };
+
+            return NotFound(problem);
         }
     }
 }

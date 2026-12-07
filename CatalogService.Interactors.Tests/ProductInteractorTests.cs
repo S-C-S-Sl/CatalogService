@@ -43,7 +43,7 @@ public sealed class ProductInteractorTests
             Arg.Is<Product>(product => product.Id == expectedId
                                        && product.Name == expectedName
                                        && product.Description == expectedDescription
-                                       && product.Price == expectedPrice),
+                                       && product.Price.Amount == expectedPrice),
             Arg.Any<CancellationToken>());
     }
 
@@ -61,7 +61,7 @@ public sealed class ProductInteractorTests
         await productEventPublisher.Received(1).PublishCreatedAsync(
             Arg.Is<Product>(product => product.Id == expectedId
                                        && product.Name == expectedName
-                                       && product.Price == expectedPrice),
+                                       && product.Price.Amount == expectedPrice),
             Arg.Any<CancellationToken>());
     }
 
@@ -94,7 +94,7 @@ public sealed class ProductInteractorTests
     {
         var expectedProduct = new ProductDto(ProductId, "Kaffee", "Gemahlen", 4.99m);
         productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>())
-            .Returns(new Product(ProductId, "Kaffee", "Gemahlen", 4.99m));
+            .Returns(new Product(ProductId, "Kaffee", "Gemahlen", new Price(4.99m)));
 
         var actualProduct = await productInteractor.GetAsync(ProductId);
 
@@ -117,8 +117,8 @@ public sealed class ProductInteractorTests
         var otherProductId = Guid.Parse("33333333-3333-3333-3333-333333333333");
         var storedProducts = new[]
         {
-            new Product(ProductId, "Kaffee", null, 4.99m),
-            new Product(otherProductId, "Tee", "Schwarz", 3.50m)
+            new Product(ProductId, "Kaffee", null, new Price(4.99m)),
+            new Product(otherProductId, "Tee", "Schwarz", new Price(3.50m))
         };
         var expectedProducts = new[]
         {
@@ -133,28 +133,81 @@ public sealed class ProductInteractorTests
     }
 
     [Fact]
-    public async Task UpdateAsync_ProductExists_ReplacesProductAndKeepsItsId()
+    public async Task ChangeMetadataAsync_ProductExists_ReplacesProductWithNewMetadataAndKeepsPrice()
     {
         var expectedId = ProductId;
         var expectedName = "Tee";
-        var expectedPrice = 3.50m;
-        var expectedProduct = new ProductDto(expectedId, expectedName, null, expectedPrice);
+        var expectedDescription = "Schwarz";
+        var expectedPrice = 4.99m;
+        var expectedProduct = new ProductDto(expectedId, expectedName, expectedDescription, expectedPrice);
+        productRepository.GetAsync(expectedId, Arg.Any<CancellationToken>())
+            .Returns(new Product(expectedId, "Kaffee", "Gemahlen", new Price(expectedPrice)));
         productRepository.ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>()).Returns(true);
 
-        var actualProduct = await productInteractor.UpdateAsync(expectedId, new UpdateProductRequest(expectedName, null, expectedPrice));
+        var actualProduct = await productInteractor.ChangeMetadataAsync(expectedId, new UpdateProductMetadataRequest(expectedName, expectedDescription));
 
         Assert.Equal(expectedProduct, actualProduct);
         await productRepository.Received(1).ReplaceAsync(
-            Arg.Is<Product>(product => product.Id == expectedId && product.Name == expectedName && product.Price == expectedPrice),
+            Arg.Is<Product>(product => product.Id == expectedId
+                                       && product.Name == expectedName
+                                       && product.Description == expectedDescription
+                                       && product.Price.Amount == expectedPrice),
             Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task UpdateAsync_ProductDoesNotExist_ReturnsNull()
+    public async Task ChangeMetadataAsync_ProductDoesNotExist_ReturnsNullAndStoresNothing()
     {
+        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns((Product?)null);
+
+        var actualProduct = await productInteractor.ChangeMetadataAsync(ProductId, new UpdateProductMetadataRequest("Tee", null));
+
+        Assert.Null(actualProduct);
+        await productRepository.DidNotReceive().ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangePriceAsync_ProductExists_ReplacesProductWithNewPriceAndKeepsMetadata()
+    {
+        var expectedId = ProductId;
+        var expectedName = "Kaffee";
+        var expectedDescription = "Gemahlen";
+        var expectedPrice = 5.49m;
+        var expectedProduct = new ProductDto(expectedId, expectedName, expectedDescription, expectedPrice);
+        productRepository.GetAsync(expectedId, Arg.Any<CancellationToken>())
+            .Returns(new Product(expectedId, expectedName, expectedDescription, new Price(4.99m)));
+        productRepository.ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        var actualProduct = await productInteractor.ChangePriceAsync(expectedId, new ChangeProductPriceRequest(expectedPrice));
+
+        Assert.Equal(expectedProduct, actualProduct);
+        await productRepository.Received(1).ReplaceAsync(
+            Arg.Is<Product>(product => product.Id == expectedId
+                                       && product.Name == expectedName
+                                       && product.Description == expectedDescription
+                                       && product.Price.Amount == expectedPrice),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangePriceAsync_ProductDoesNotExist_ReturnsNullAndStoresNothing()
+    {
+        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns((Product?)null);
+
+        var actualProduct = await productInteractor.ChangePriceAsync(ProductId, new ChangeProductPriceRequest(5.49m));
+
+        Assert.Null(actualProduct);
+        await productRepository.DidNotReceive().ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangePriceAsync_ProductWasRemovedWhileChanging_ReturnsNull()
+    {
+        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>())
+            .Returns(new Product(ProductId, "Kaffee", null, new Price(4.99m)));
         productRepository.ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>()).Returns(false);
 
-        var actualProduct = await productInteractor.UpdateAsync(ProductId, new UpdateProductRequest("Tee", null, 3.50m));
+        var actualProduct = await productInteractor.ChangePriceAsync(ProductId, new ChangeProductPriceRequest(5.49m));
 
         Assert.Null(actualProduct);
     }

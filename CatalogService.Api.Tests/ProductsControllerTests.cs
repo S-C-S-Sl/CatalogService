@@ -70,7 +70,7 @@ public sealed class ProductsControllerTests
 
         var actualResponse = await productsController.Get(ProductId, CancellationToken.None);
 
-        var notFoundResult = Assert.IsType<NotFoundResult>(actualResponse.Result);
+        var notFoundResult = Assert.IsType<NotFoundObjectResult>(actualResponse.Result);
         Assert.Equal(expectedStatusCode, notFoundResult.StatusCode);
     }
 
@@ -127,14 +127,14 @@ public sealed class ProductsControllerTests
     }
 
     [Fact]
-    public async Task Update_ProductExists_ReturnsStatus200WithChangedProduct()
+    public async Task ChangeMetadata_ProductExists_ReturnsStatus200WithChangedProduct()
     {
         var expectedStatusCode = StatusCodes.Status200OK;
         var expectedProduct = ExampleProduct;
-        var request = new UpdateProductRequest("Kaffee", "Gemahlen", 4.99m);
-        productInteractor.UpdateAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
+        var request = new UpdateProductMetadataRequest("Kaffee", "Gemahlen");
+        productInteractor.ChangeMetadataAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
 
-        var actualResponse = await productsController.Update(ProductId, request, CancellationToken.None);
+        var actualResponse = await productsController.ChangeMetadata(ProductId, request, CancellationToken.None);
 
         var okResult = Assert.IsType<OkObjectResult>(actualResponse.Result);
         Assert.Equal(expectedStatusCode, okResult.StatusCode);
@@ -142,27 +142,69 @@ public sealed class ProductsControllerTests
     }
 
     [Fact]
-    public async Task Update_ProductDoesNotExist_ReturnsStatus404()
+    public async Task ChangeMetadata_ProductDoesNotExist_ReturnsStatus404()
     {
         var expectedStatusCode = StatusCodes.Status404NotFound;
-        var request = new UpdateProductRequest("Kaffee", "Gemahlen", 4.99m);
-        productInteractor.UpdateAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
+        var request = new UpdateProductMetadataRequest("Kaffee", "Gemahlen");
+        productInteractor.ChangeMetadataAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
 
-        var actualResponse = await productsController.Update(ProductId, request, CancellationToken.None);
+        var actualResponse = await productsController.ChangeMetadata(ProductId, request, CancellationToken.None);
 
-        var notFoundResult = Assert.IsType<NotFoundResult>(actualResponse.Result);
+        var notFoundResult = Assert.IsType<NotFoundObjectResult>(actualResponse.Result);
         Assert.Equal(expectedStatusCode, notFoundResult.StatusCode);
     }
 
     [Fact]
-    public async Task Update_RequestIsValid_PassesIdAndRequestToInteractor()
+    public async Task ChangeMetadata_RequestIsValid_PassesIdAndRequestToInteractor()
     {
         var expectedId = ProductId;
-        var expectedRequest = new UpdateProductRequest("Kaffee", "Gemahlen", 4.99m);
+        var expectedRequest = new UpdateProductMetadataRequest("Kaffee", "Gemahlen");
 
-        await productsController.Update(expectedId, expectedRequest, CancellationToken.None);
+        await productsController.ChangeMetadata(expectedId, expectedRequest, CancellationToken.None);
 
-        await productInteractor.Received(1).UpdateAsync(expectedId, expectedRequest, Arg.Any<CancellationToken>());
+        await productInteractor.Received(1).ChangeMetadataAsync(expectedId, expectedRequest, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangePrice_ProductExists_ReturnsStatus200WithChangedProduct()
+    {
+        var expectedStatusCode = StatusCodes.Status200OK;
+        var expectedProduct = ExampleProduct;
+        var request = new ChangeProductPriceRequest(4.99m);
+        productInteractor.ChangePriceAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns(expectedProduct);
+
+        var actualResponse = await productsController.ChangePrice(ProductId, request, CancellationToken.None);
+
+        var okResult = Assert.IsType<OkObjectResult>(actualResponse.Result);
+        Assert.Equal(expectedStatusCode, okResult.StatusCode);
+        Assert.Equal(expectedProduct, okResult.Value);
+    }
+
+    [Fact]
+    public async Task ChangePrice_ProductDoesNotExist_ReturnsStatus404WithMessageAboutTheProduct()
+    {
+        var expectedStatusCode = StatusCodes.Status404NotFound;
+        var expectedDetail = $"Das Produkt {ProductId} existiert nicht.";
+        var request = new ChangeProductPriceRequest(4.99m);
+        productInteractor.ChangePriceAsync(ProductId, request, Arg.Any<CancellationToken>()).Returns((ProductDto?)null);
+
+        var actualResponse = await productsController.ChangePrice(ProductId, request, CancellationToken.None);
+
+        var notFoundResult = Assert.IsType<NotFoundObjectResult>(actualResponse.Result);
+        var actualProblem = Assert.IsType<ProblemDetails>(notFoundResult.Value);
+        Assert.Equal(expectedStatusCode, notFoundResult.StatusCode);
+        Assert.Equal(expectedDetail, actualProblem.Detail);
+    }
+
+    [Fact]
+    public async Task ChangePrice_RequestIsValid_PassesIdAndRequestToInteractor()
+    {
+        var expectedId = ProductId;
+        var expectedRequest = new ChangeProductPriceRequest(4.99m);
+
+        await productsController.ChangePrice(expectedId, expectedRequest, CancellationToken.None);
+
+        await productInteractor.Received(1).ChangePriceAsync(expectedId, expectedRequest, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -185,7 +227,7 @@ public sealed class ProductsControllerTests
 
         var actualResponse = await productsController.Delete(ProductId, CancellationToken.None);
 
-        var notFoundResult = Assert.IsType<NotFoundResult>(actualResponse);
+        var notFoundResult = Assert.IsType<NotFoundObjectResult>(actualResponse);
         Assert.Equal(expectedStatusCode, notFoundResult.StatusCode);
     }
 }

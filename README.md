@@ -33,8 +33,11 @@ Branch `feature/CWS-2-produkte-speichern`, aufbauend auf `feature/create-api`. J
 | `GET` | `/v1/products` | 200, Liste aller Produkte nach Namen sortiert |
 | `GET` | `/v1/products/{id}` | 200 oder 404 |
 | `POST` | `/v1/products` | 201 mit Verweis auf das neue Produkt, 400 bei ungültigen Angaben |
-| `PUT` | `/v1/products/{id}` | 200, 404 oder 400; ersetzt alle Angaben |
+| `PUT` | `/v1/products/{id}` | 200, 404 oder 400; ändert Name und Beschreibung, der Preis bleibt unverändert |
+| `PUT` | `/v1/products/{id}/price` | 200, 404 oder 400; ändert nur den Preis |
 | `DELETE` | `/v1/products/{id}` | 204 oder 404 |
+
+Ein unbekanntes Produkt wird bei jedem dieser Aufrufe mit 404 und einer Meldung abgelehnt, dass es nicht existiert.
 
 Außerdem `/openapi/v1.json`, `/health/live` und `/health/ready`. `/health/ready` meldet 503, wenn MongoDB nicht erreichbar oder die Anmeldung fehlgeschlagen ist, oder RabbitMQ nicht erreichbar ist. Anfragen zum Ausprobieren stehen in `CatalogService.Api/CatalogService.Api.http`.
 

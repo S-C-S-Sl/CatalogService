@@ -19,7 +19,13 @@ GET {{base}}/v1/products/00000000-0000-0000-0000-000000000000
 PUT {{base}}/v1/products/00000000-0000-0000-0000-000000000000
 Content-Type: application/json
 
-{ "name": "Kaffeebecher", "description": "0,4 l, Steingut", "price": 13.90 }
+{ "name": "Kaffeebecher", "description": "0,4 l, Steingut" }
+
+###
+PUT {{base}}/v1/products/00000000-0000-0000-0000-000000000000/price
+Content-Type: application/json
+
+{ "price": 13.90 }
 
 ###
 DELETE {{base}}/v1/products/00000000-0000-0000-0000-000000000000

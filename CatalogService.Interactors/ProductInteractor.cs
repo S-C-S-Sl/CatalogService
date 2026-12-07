@@ -36,18 +36,19 @@ public sealed class ProductInteractor(IProductRepository productRepository, IPro
         return mappify.Map<ProductDto>(product);
     }
 
-    public async Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken = default)
+    public async Task<ProductDto?> ChangeMetadataAsync(Guid id, UpdateProductMetadataRequest request, CancellationToken cancellationToken = default)
     {
-        Logger.Information("Produkt {ProductId} wird ersetzt", id);
-        var product = mappify.Map<Product>(new ReplaceProductCommand(id, request));
-        var wasReplaced = await productRepository.ReplaceAsync(product, cancellationToken);
+        Logger.Information("Changing the metadata of product {ProductId}", id);
 
-        if (!wasReplaced)
-        {
-            Logger.Information("Produkt {ProductId} wurde nicht gefunden und nicht ersetzt", id);
-        }
+        return await ChangeAsync(id, product => product.ChangeMetadata(request.Name, request.Description), cancellationToken);
+    }
 
-        return wasReplaced ? mappify.Map<ProductDto>(product) : null;
+    public async Task<ProductDto?> ChangePriceAsync(Guid id, ChangeProductPriceRequest request, CancellationToken cancellationToken = default)
+    {
+        Logger.Information("Changing the price of product {ProductId}", id);
+        var newPrice = mappify.Map<Price>(request);
+
+        return await ChangeAsync(id, product => product.ChangePrice(newPrice), cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -55,5 +56,22 @@ public sealed class ProductInteractor(IProductRepository productRepository, IPro
         Logger.Information("Produkt {ProductId} wird gelöscht", id);
 
         return await productRepository.DeleteAsync(id, cancellationToken);
+    }
+
+    private async Task<ProductDto?> ChangeAsync(Guid id, Action<Product> change, CancellationToken cancellationToken)
+    {
+        var product = await productRepository.GetAsync(id, cancellationToken);
+
+        if (product is null)
+        {
+            Logger.Information("Product {ProductId} was not found and stays unchanged", id);
+
+            return null;
+        }
+
+        change(product);
+        var wasReplaced = await productRepository.ReplaceAsync(product, cancellationToken);
+
+        return wasReplaced ? mappify.Map<ProductDto>(product) : null;
     }
 }
