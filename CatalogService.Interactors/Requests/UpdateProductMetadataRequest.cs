@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Requests;
 
 /// <summary>Eingabe zum Ändern von Name und Beschreibung eines Produkts.</summary>
 /// <param name="Name">Neuer Name des Produkts.</param>

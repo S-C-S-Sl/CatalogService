@@ -1,15 +1,16 @@
 
 using Asp.Versioning;
+using CatalogService.Interactors.Mapping;
 using CatalogService.Interactors;
-using CatalogService.Resources;
 using CatalogService.Resources.MongoDb;
 using CatalogService.Resources.RabbitMq;
+using CatalogService.Resources;
 using Mappify;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
-using Serilog;
 using Serilog.Enrichers.Span;
 using Serilog.Formatting.Compact;
+using Serilog;
 
 namespace CatalogService.Api
 {

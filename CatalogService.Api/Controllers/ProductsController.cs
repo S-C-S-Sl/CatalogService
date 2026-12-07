@@ -1,5 +1,7 @@
 ﻿using Asp.Versioning;
-using CatalogService.Interactors;
+using CatalogService.Interactors.Interfaces;
+using CatalogService.Interactors.Requests;
+using CatalogService.Interactors.Responses;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 

@@ -1,7 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using CatalogService.Interactors.Requests;
 
-namespace CatalogService.Interactors.Tests;
+namespace CatalogService.Interactors.Tests.Requests;
 
 public sealed class ChangeProductPriceRequestTests
 {

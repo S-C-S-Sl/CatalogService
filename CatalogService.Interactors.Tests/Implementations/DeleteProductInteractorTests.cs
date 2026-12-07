@@ -1,7 +1,8 @@
+using CatalogService.Interactors.Implementations;
 using CatalogService.Resources;
 using NSubstitute;
 
-namespace CatalogService.Interactors.Tests;
+namespace CatalogService.Interactors.Tests.Implementations;
 
 public sealed class DeleteProductInteractorTests
 {

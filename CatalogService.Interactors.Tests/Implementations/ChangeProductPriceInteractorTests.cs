@@ -1,8 +1,11 @@
+using CatalogService.Interactors.Implementations;
+using CatalogService.Interactors.Requests;
+using CatalogService.Interactors.Responses;
 using CatalogService.Logic;
 using CatalogService.Resources;
 using NSubstitute;
 
-namespace CatalogService.Interactors.Tests;
+namespace CatalogService.Interactors.Tests.Implementations;
 
 public sealed class ChangeProductPriceInteractorTests
 {

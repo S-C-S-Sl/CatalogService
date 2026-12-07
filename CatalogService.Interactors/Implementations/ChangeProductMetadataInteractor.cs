@@ -1,8 +1,10 @@
+using CatalogService.Interactors.Interfaces;
+using CatalogService.Interactors.Requests;
 using CatalogService.Logic;
 using CatalogService.Resources;
 using Mappify;
 
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Implementations;
 
 public sealed class ChangeProductMetadataInteractor(IProductRepository productRepository, IMappify mappify)
     : ChangeProductInteractor<UpdateProductMetadataRequest>(productRepository, mappify), IChangeProductMetadataInteractor

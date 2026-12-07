@@ -1,3 +1,5 @@
+using CatalogService.Interactors.Implementations;
+using CatalogService.Interactors.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CatalogService.Interactors;

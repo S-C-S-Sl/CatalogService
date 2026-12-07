@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Requests;
 
 /// <summary>Eingabe zum Anlegen eines Produkts. Die API prüft die Angaben vor dem Aufruf.</summary>
 /// <param name="Name">Name des Produkts, 1 bis 200 Zeichen.</param>

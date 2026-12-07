@@ -1,9 +1,12 @@
+using CatalogService.Interactors.Interfaces;
+using CatalogService.Interactors.Requests;
+using CatalogService.Interactors.Responses;
 using CatalogService.Logic;
 using CatalogService.Resources;
 using Mappify;
 using Serilog;
 
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Implementations;
 
 public sealed class CreateProductInteractor(IProductRepository productRepository, IProductEventPublisher productEventPublisher, IMappify mappify) : ICreateProductInteractor
 {

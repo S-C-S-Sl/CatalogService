@@ -1,7 +1,8 @@
+using CatalogService.Interactors.Interfaces;
 using CatalogService.Resources;
 using Serilog;
 
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Implementations;
 
 public sealed class DeleteProductInteractor(IProductRepository productRepository) : IDeleteProductInteractor
 {

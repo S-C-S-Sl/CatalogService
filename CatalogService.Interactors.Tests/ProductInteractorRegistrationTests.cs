@@ -1,3 +1,4 @@
+using CatalogService.Interactors.Interfaces;
 using CatalogService.Resources;
 using Mappify;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Requests;
 
 /// <summary>Eingabe zum Ändern des Preises eines Produkts.</summary>
 /// <param name="Price">Neuer Preis des Produkts.</param>

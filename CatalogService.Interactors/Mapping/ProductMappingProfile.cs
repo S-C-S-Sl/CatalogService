@@ -1,8 +1,10 @@
+using CatalogService.Interactors.Requests;
+using CatalogService.Interactors.Responses;
 using CatalogService.Logic;
 using CatalogService.Resources;
 using Mappify;
 
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Mapping;
 
 public sealed class ProductMappingProfile(IProductIdGenerator productIdGenerator) : BaseMappingProfile
 {

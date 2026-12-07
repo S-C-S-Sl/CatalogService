@@ -1,4 +1,7 @@
-namespace CatalogService.Interactors;
+using CatalogService.Interactors.Requests;
+using CatalogService.Interactors.Responses;
+
+namespace CatalogService.Interactors.Interfaces;
 
 public interface ICreateProductInteractor
 {

@@ -1,4 +1,4 @@
-namespace CatalogService.Interactors;
+namespace CatalogService.Interactors.Interfaces;
 
 public interface IDeleteProductInteractor
 {

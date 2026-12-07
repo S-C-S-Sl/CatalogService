@@ -1,4 +1,6 @@
-namespace CatalogService.Interactors;
+using CatalogService.Interactors.Responses;
+
+namespace CatalogService.Interactors.Interfaces;
 
 public interface IProductQueryInteractor
 {
