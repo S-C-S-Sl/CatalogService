@@ -43,14 +43,14 @@ public sealed class ChangeProductMetadataInteractorTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ProductDoesNotExist_ReturnsNullAndStoresNothing()
+    public async Task ExecuteAsync_ProductDoesNotExist_ReturnsNullObjectAndStoresNoProduct()
     {
-        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns((Product?)null);
+        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns(Product.None);
 
         var actualProduct = await changeProductMetadataInteractor.ExecuteAsync(ProductId, new UpdateProductMetadataRequest("Tee", null));
 
-        Assert.Null(actualProduct);
-        await productRepository.DidNotReceive().ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>());
+        Assert.True(actualProduct.IsNull);
+        await productRepository.DidNotReceive().ReplaceAsync(Arg.Is<Product>(product => !product.IsNull), Arg.Any<CancellationToken>());
     }
 
     [Fact]

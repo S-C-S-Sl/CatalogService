@@ -31,13 +31,13 @@ public sealed class ProductQueryInteractorTests
     }
 
     [Fact]
-    public async Task GetAsync_ProductDoesNotExist_ReturnsNull()
+    public async Task GetAsync_ProductDoesNotExist_ReturnsNullObject()
     {
-        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns((Product?)null);
+        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns(Product.None);
 
         var actualProduct = await productQueryInteractor.GetAsync(ProductId);
 
-        Assert.Null(actualProduct);
+        Assert.True(actualProduct.IsNull);
     }
 
     [Fact]

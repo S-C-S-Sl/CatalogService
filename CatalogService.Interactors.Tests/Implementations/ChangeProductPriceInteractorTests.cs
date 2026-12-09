@@ -43,18 +43,18 @@ public sealed class ChangeProductPriceInteractorTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ProductDoesNotExist_ReturnsNullAndStoresNothing()
+    public async Task ExecuteAsync_ProductDoesNotExist_ReturnsNullObjectAndStoresNoProduct()
     {
-        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns((Product?)null);
+        productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>()).Returns(Product.None);
 
         var actualProduct = await changeProductPriceInteractor.ExecuteAsync(ProductId, new ChangeProductPriceRequest(5.49m));
 
-        Assert.Null(actualProduct);
-        await productRepository.DidNotReceive().ReplaceAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>());
+        Assert.True(actualProduct.IsNull);
+        await productRepository.DidNotReceive().ReplaceAsync(Arg.Is<Product>(product => !product.IsNull), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task ExecuteAsync_ProductWasRemovedWhileChanging_ReturnsNull()
+    public async Task ExecuteAsync_ProductWasRemovedWhileChanging_ReturnsNullObject()
     {
         productRepository.GetAsync(ProductId, Arg.Any<CancellationToken>())
             .Returns(new Product(ProductId, "Kaffee", null, new Price(4.99m)));
@@ -62,6 +62,6 @@ public sealed class ChangeProductPriceInteractorTests
 
         var actualProduct = await changeProductPriceInteractor.ExecuteAsync(ProductId, new ChangeProductPriceRequest(5.49m));
 
-        Assert.Null(actualProduct);
+        Assert.True(actualProduct.IsNull);
     }
 }

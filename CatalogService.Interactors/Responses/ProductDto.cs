@@ -1,4 +1,6 @@
-﻿namespace CatalogService.Interactors.Responses;
+﻿using System.Text.Json.Serialization;
+
+namespace CatalogService.Interactors.Responses;
 
 /// <summary>Produkt, wie es die API nach außen gibt.</summary>
 /// <param name="Id">Eindeutige Id des Produkts.</param>
@@ -10,4 +12,10 @@ public sealed record ProductDto(
     Guid Id,
     string Name,
     string? Description,
-    decimal Price);
+    decimal Price)
+{
+    public static ProductDto None { get; } = new(Guid.Empty, string.Empty, null, 0m) { IsNull = true };
+
+    [JsonIgnore]
+    public bool IsNull { get; init; }
+}

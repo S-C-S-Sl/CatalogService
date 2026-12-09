@@ -10,8 +10,9 @@ public sealed class ProductMappingProfile(IProductIdGenerator productIdGenerator
 {
     public override void CreateMaps(IMappify mappify)
     {
-        mappify.CreateMap<Product, ProductDto>(product =>
-            new ProductDto(product.Id, product.Name, product.Description, product.Price.Amount));
+        mappify.CreateMap<Product, ProductDto>(product => product.IsNull
+            ? ProductDto.None
+            : new ProductDto(product.Id, product.Name, product.Description, product.Price.Amount));
 
         mappify.CreateMap<CreateProductRequest, Product>(request =>
             new Product(productIdGenerator.Generate(), request.Name, request.Description, new Price(request.Price)));

@@ -20,11 +20,11 @@ public sealed class ProductQueryInteractor(IProductRepository productRepository,
             .Select(product => mappify.Map<ProductDto>(product));
     }
 
-    public async Task<ProductDto?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ProductDto> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         Logger.Information("Produkt {ProductId} wird gelesen", id);
         var product = await productRepository.GetAsync(id, cancellationToken);
 
-        return product is null ? null : mappify.Map<ProductDto>(product);
+        return mappify.Map<ProductDto>(product);
     }
 }

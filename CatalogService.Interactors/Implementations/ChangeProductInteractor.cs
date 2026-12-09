@@ -21,22 +21,20 @@ public abstract class ChangeProductInteractor<TRequest>
 
     protected IMappify ObjectMapper => _mappify;
 
-    public async Task<ProductDto?> ExecuteAsync(Guid id, TRequest request, CancellationToken cancellationToken = default)
+    public async Task<ProductDto> ExecuteAsync(Guid id, TRequest request, CancellationToken cancellationToken = default)
     {
         _logger.Information("Changing product {ProductId}", id);
         var product = await _productRepository.GetAsync(id, cancellationToken);
 
-        if (product is null)
-        {
-            _logger.Information("Product {ProductId} was not found and stays unchanged", id);
-
-            return null;
-        }
-
         Apply(product, request);
         var wasReplaced = await _productRepository.ReplaceAsync(product, cancellationToken);
 
-        return wasReplaced ? _mappify.Map<ProductDto>(product) : null;
+        if (!wasReplaced)
+        {
+            _logger.Information("Product {ProductId} was not found and stays unchanged", id);
+        }
+
+        return wasReplaced ? _mappify.Map<ProductDto>(product) : ProductDto.None;
     }
 
     protected abstract void Apply(Product product, TRequest request);

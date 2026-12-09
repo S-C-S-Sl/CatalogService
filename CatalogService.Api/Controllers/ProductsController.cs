@@ -29,7 +29,7 @@ namespace CatalogService.Api.Controllers
         public async Task<ActionResult<ProductDto>> Get(Guid id, CancellationToken cancellationToken)
         {
             var product = await productQueryInteractor.GetAsync(id, cancellationToken);
-            if (product is null)
+            if (product.IsNull)
             {
                 return ProductNotFound(id);
             }
@@ -49,7 +49,7 @@ namespace CatalogService.Api.Controllers
         public async Task<ActionResult<ProductDto>> ChangeMetadata(Guid id, UpdateProductMetadataRequest request, CancellationToken cancellationToken)
         {
             var product = await changeProductMetadataInteractor.ExecuteAsync(id, request, cancellationToken);
-            if (product is null)
+            if (product.IsNull)
             {
                 return ProductNotFound(id);
             }
@@ -61,7 +61,7 @@ namespace CatalogService.Api.Controllers
         public async Task<ActionResult<ProductDto>> ChangePrice(Guid id, ChangeProductPriceRequest request, CancellationToken cancellationToken)
         {
             var product = await changeProductPriceInteractor.ExecuteAsync(id, request, cancellationToken);
-            if (product is null)
+            if (product.IsNull)
             {
                 return ProductNotFound(id);
             }

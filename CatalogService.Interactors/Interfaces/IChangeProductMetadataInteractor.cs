@@ -5,5 +5,5 @@ namespace CatalogService.Interactors.Interfaces;
 
 public interface IChangeProductMetadataInteractor
 {
-    Task<ProductDto?> ExecuteAsync(Guid id, UpdateProductMetadataRequest request, CancellationToken cancellationToken = default);
+    Task<ProductDto> ExecuteAsync(Guid id, UpdateProductMetadataRequest request, CancellationToken cancellationToken = default);
 }
