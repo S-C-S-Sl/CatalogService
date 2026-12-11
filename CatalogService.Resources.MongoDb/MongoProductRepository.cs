@@ -25,14 +25,14 @@ public sealed class MongoProductRepository(IMongoCollection<ProductDocument> pro
         }
     }
 
-    public async Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<Product> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         Logger.Information("MongoDB: Produkt {ProductId} wird gelesen", id);
         var document = await productCollection
             .Find(candidate => candidate.Id == id)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return document is null ? null : mappify.Map<Product>(document);
+        return document is null ? Product.None : mappify.Map<Product>(document);
     }
 
     public async Task AddAsync(Product product, CancellationToken cancellationToken = default)
@@ -44,6 +44,11 @@ public sealed class MongoProductRepository(IMongoCollection<ProductDocument> pro
 
     public async Task<bool> ReplaceAsync(Product product, CancellationToken cancellationToken = default)
     {
+        if (product.IsNull)
+        {
+            return false;
+        }
+
         Logger.Information("MongoDB: Produkt {ProductId} wird ersetzt", product.Id);
         var document = mappify.Map<ProductDocument>(product);
         var result = await productCollection.ReplaceOneAsync(

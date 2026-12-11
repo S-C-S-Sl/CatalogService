@@ -21,14 +21,14 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
         var expectedPrice = 1234.5678m;
         var productRepository = CreateProductRepository();
 
-        await productRepository.AddAsync(new Product(expectedId, expectedName, expectedDescription, expectedPrice));
+        await productRepository.AddAsync(new Product(expectedId, expectedName, expectedDescription, new Price(expectedPrice)));
 
         var actualProduct = await productRepository.GetAsync(expectedId);
-        Assert.NotNull(actualProduct);
+        Assert.False(actualProduct.IsNull);
         Assert.Equal(expectedId, actualProduct.Id);
         Assert.Equal(expectedName, actualProduct.Name);
         Assert.Equal(expectedDescription, actualProduct.Description);
-        Assert.Equal(expectedPrice, actualProduct.Price);
+        Assert.Equal(expectedPrice, actualProduct.Price.Amount);
     }
 
     [Fact]
@@ -37,21 +37,21 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
         var name = "Kaffee";
         var productRepository = CreateProductRepository();
 
-        await productRepository.AddAsync(new Product(CoffeeId, name, null, 4.99m));
+        await productRepository.AddAsync(new Product(CoffeeId, name, null, new Price(4.99m)));
 
         var actualProduct = await productRepository.GetAsync(CoffeeId);
-        Assert.NotNull(actualProduct);
+        Assert.False(actualProduct.IsNull);
         Assert.Null(actualProduct.Description);
     }
 
     [Fact]
-    public async Task GetAsync_ProductDoesNotExist_ReturnsNull()
+    public async Task GetAsync_ProductDoesNotExist_ReturnsNullObject()
     {
         var productRepository = CreateProductRepository();
 
         var actualProduct = await productRepository.GetAsync(CoffeeId);
 
-        Assert.Null(actualProduct);
+        Assert.True(actualProduct.IsNull);
     }
 
     [Fact]
@@ -62,9 +62,9 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
         var teaName = "Tee";
         string[] expectedNames = [breadName, coffeeName, teaName];
         var productRepository = CreateProductRepository();
-        await productRepository.AddAsync(new Product(TeaId, teaName, null, 3.50m));
-        await productRepository.AddAsync(new Product(CoffeeId, coffeeName, null, 4.99m));
-        await productRepository.AddAsync(new Product(BreadId, breadName, null, 2.20m));
+        await productRepository.AddAsync(new Product(TeaId, teaName, null, new Price(3.50m)));
+        await productRepository.AddAsync(new Product(CoffeeId, coffeeName, null, new Price(4.99m)));
+        await productRepository.AddAsync(new Product(BreadId, breadName, null, new Price(2.20m)));
 
         var actualProducts = await productRepository.GetAllAsync().ToListAsync();
 
@@ -78,16 +78,16 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
         var expectedName = "Espresso";
         var expectedPrice = 5.50m;
         var productRepository = CreateProductRepository();
-        await productRepository.AddAsync(new Product(CoffeeId, "Kaffee", "Gemahlen", 4.99m));
+        await productRepository.AddAsync(new Product(CoffeeId, "Kaffee", "Gemahlen", new Price(4.99m)));
 
-        var actualWasReplaced = await productRepository.ReplaceAsync(new Product(CoffeeId, expectedName, null, expectedPrice));
+        var actualWasReplaced = await productRepository.ReplaceAsync(new Product(CoffeeId, expectedName, null, new Price(expectedPrice)));
 
         Assert.True(actualWasReplaced);
         var actualProduct = await productRepository.GetAsync(CoffeeId);
-        Assert.NotNull(actualProduct);
+        Assert.False(actualProduct.IsNull);
         Assert.Equal(expectedName, actualProduct.Name);
         Assert.Null(actualProduct.Description);
-        Assert.Equal(expectedPrice, actualProduct.Price);
+        Assert.Equal(expectedPrice, actualProduct.Price.Amount);
     }
 
     [Fact]
@@ -96,9 +96,21 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
         var name = "Kaffee";
         var productRepository = CreateProductRepository();
 
-        var actualWasReplaced = await productRepository.ReplaceAsync(new Product(CoffeeId, name, null, 4.99m));
+        var actualWasReplaced = await productRepository.ReplaceAsync(new Product(CoffeeId, name, null, new Price(4.99m)));
 
         Assert.False(actualWasReplaced);
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_ProductIsNullObject_ReturnsFalseAndStoresNothing()
+    {
+        var productRepository = CreateProductRepository();
+
+        var actualWasReplaced = await productRepository.ReplaceAsync(Product.None);
+
+        var actualProducts = await productRepository.GetAllAsync().ToListAsync();
+        Assert.False(actualWasReplaced);
+        Assert.Empty(actualProducts);
     }
 
     [Fact]
@@ -106,12 +118,13 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
     {
         var name = "Kaffee";
         var productRepository = CreateProductRepository();
-        await productRepository.AddAsync(new Product(CoffeeId, name, null, 4.99m));
+        await productRepository.AddAsync(new Product(CoffeeId, name, null, new Price(4.99m)));
 
         var actualWasDeleted = await productRepository.DeleteAsync(CoffeeId);
 
         Assert.True(actualWasDeleted);
-        Assert.Null(await productRepository.GetAsync(CoffeeId));
+        var actualProduct = await productRepository.GetAsync(CoffeeId);
+        Assert.True(actualProduct.IsNull);
     }
 
     [Fact]
@@ -130,12 +143,12 @@ public sealed class MongoProductRepositoryTests(MongoDbFixture mongoDbFixture) :
         const string databaseName = "catalog-products-survive-restart";
         var expectedName = "Kaffee";
         var firstProductRepository = CreateProductRepository(databaseName);
-        await firstProductRepository.AddAsync(new Product(CoffeeId, expectedName, "Gemahlen", 4.99m));
+        await firstProductRepository.AddAsync(new Product(CoffeeId, expectedName, "Gemahlen", new Price(4.99m)));
         var restartedProductRepository = CreateProductRepository(databaseName);
 
         var actualProduct = await restartedProductRepository.GetAsync(CoffeeId);
 
-        Assert.NotNull(actualProduct);
+        Assert.False(actualProduct.IsNull);
         Assert.Equal(expectedName, actualProduct.Name);
     }
 

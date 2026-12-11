@@ -12,10 +12,10 @@ public sealed class ProductDocumentMappingProfile : BaseMappingProfile
             Id = product.Id,
             Name = product.Name,
             Description = product.Description,
-            Price = product.Price
+            Price = product.Price.Amount
         });
 
         mappify.CreateMap<ProductDocument, Product>(document =>
-            new Product(document.Id, document.Name, document.Description, document.Price));
+            new Product(document.Id, document.Name, document.Description, new Price(document.Price)));
     }
 }

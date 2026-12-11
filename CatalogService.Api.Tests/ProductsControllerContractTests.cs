@@ -46,7 +46,8 @@ public sealed class ProductsControllerContractTests
     [InlineData(nameof(ProductsController.GetAll), "GET", null)]
     [InlineData(nameof(ProductsController.Get), "GET", "{id:guid}")]
     [InlineData(nameof(ProductsController.Create), "POST", null)]
-    [InlineData(nameof(ProductsController.Update), "PUT", "{id:guid}")]
+    [InlineData(nameof(ProductsController.ChangeMetadata), "PUT", "{id:guid}")]
+    [InlineData(nameof(ProductsController.ChangePrice), "PUT", "{id:guid}/price")]
     [InlineData(nameof(ProductsController.Delete), "DELETE", "{id:guid}")]
     public void Action_HttpAttribute_ExposesExpectedHttpMethodAndPath(string actionName, string expectedHttpMethod, string? expectedTemplate)
     {

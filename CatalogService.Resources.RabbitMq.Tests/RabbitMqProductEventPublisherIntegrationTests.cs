@@ -13,7 +13,7 @@ public sealed class RabbitMqProductEventPublisherIntegrationTests(RabbitMqFixtur
     [Fact]
     public async Task PublishCreatedAsync_QueueIsBoundWithPattern_DeliversMessageWithMetadata()
     {
-        var expectedProduct = new Product(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Kaffee", "Gemahlen", 4.99m);
+        var expectedProduct = new Product(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Kaffee", "Gemahlen", new Price(4.99m));
         var expectedEventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var expectedMessage = new ProductCreatedMessage(expectedProduct.Id, "Kaffee", 4.99m);
         var eventIdGenerator = Substitute.For<IEventIdGenerator>();

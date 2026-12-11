@@ -6,8 +6,8 @@ public interface IProductRepository
 {
     IAsyncEnumerable<Product> GetAllAsync(CancellationToken cancellationToken = default);
 
-    /// <returns>Das Produkt oder <c>null</c>, wenn es nicht existiert.</returns>
-    Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    /// <returns>Das Produkt oder <see cref="Product.None"/>, wenn es nicht existiert.</returns>
+    Task<Product> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task AddAsync(Product product, CancellationToken cancellationToken = default);
 

@@ -1,15 +1,16 @@
 
 using Asp.Versioning;
+using CatalogService.Interactors.Mapping;
 using CatalogService.Interactors;
-using CatalogService.Resources;
 using CatalogService.Resources.MongoDb;
 using CatalogService.Resources.RabbitMq;
+using CatalogService.Resources;
 using Mappify;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
-using Serilog;
 using Serilog.Enrichers.Span;
 using Serilog.Formatting.Compact;
+using Serilog;
 
 namespace CatalogService.Api
 {
@@ -98,7 +99,7 @@ namespace CatalogService.Api
             builder.Services.AddMappifyProfile<ProductMappingProfile>();
             builder.Services.AddMongoDbResources(builder.Configuration);
             builder.Services.AddRabbitMqResources(builder.Configuration);
-            builder.Services.AddSingleton<IProductInteractor, ProductInteractor>();
+            builder.Services.AddProductInteractors();
         }
 
         private static void ConfigureRequestPipeline(WebApplication app)

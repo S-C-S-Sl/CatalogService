@@ -17,7 +17,7 @@ public sealed class RabbitMqProductEventPublisherTests
     private readonly IChannelLease channelLease = Substitute.For<IChannelLease>();
     private readonly IChannel channel = Substitute.For<IChannel>();
     private readonly IEventIdGenerator eventIdGenerator = Substitute.For<IEventIdGenerator>();
-    private readonly Product product = new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Kaffee", "Gemahlen", 4.99m);
+    private readonly Product product = new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Kaffee", "Gemahlen", new Price(4.99m));
     private string? publishedExchange;
     private string? publishedRoutingKey;
     private BasicProperties? publishedProperties;
