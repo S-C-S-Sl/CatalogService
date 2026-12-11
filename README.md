@@ -18,13 +18,13 @@ Branch `feature/CWS-2-produkte-speichern`, aufbauend auf `feature/create-api`. J
 
 | Projekt | Aufgabe |
 |---|---|
-| `CatalogService.Api` | ASP.NET-Core-Dienst, Controller, Start und Konfiguration |
-| `CatalogService.Interactors` | Anwendungsfälle, Datentransferobjekte der Schnittstelle, Mapping |
-| `CatalogService.Logic` | Domänenobjekte, ohne Abhängigkeiten |
-| `CatalogService.Resources` | Schnittstellen zu Außenwelt (`IProductRepository`, `IProductIdGenerator`, `IProductEventPublisher`) |
-| `CatalogService.Resources.MongoDb` | Speicherung in MongoDB, Storage-Dokumente und Mapping |
-| `CatalogService.Resources.RabbitMq` | Anbindung an RabbitMQ: Bereitschaftsprüfung und Veröffentlichen des Ereignisses `product.created` |
-| `*.Tests` | Unit-Tests je Projekt; `CatalogService.Resources.MongoDb.Tests` und `CatalogService.Resources.RabbitMq.Tests` starten MongoDB und RabbitMQ per Testcontainers |
+| `Shop.CatalogService.Api` | ASP.NET-Core-Dienst, Controller, Start und Konfiguration |
+| `Shop.CatalogService.Interactors` | Anwendungsfälle, Datentransferobjekte der Schnittstelle, Mapping |
+| `Shop.CatalogService.Logic` | Domänenobjekte, ohne Abhängigkeiten |
+| `Shop.CatalogService.Resources` | Schnittstellen zu Außenwelt (`IProductRepository`, `IProductIdGenerator`, `IProductEventPublisher`) |
+| `Shop.CatalogService.Resources.MongoDb` | Speicherung in MongoDB, Storage-Dokumente und Mapping |
+| `Shop.CatalogService.Resources.RabbitMq` | Anbindung an RabbitMQ: Bereitschaftsprüfung und Veröffentlichen des Ereignisses `product.created` |
+| `*.Tests` | Unit-Tests je Projekt; `Shop.CatalogService.Resources.MongoDb.Tests` und `Shop.CatalogService.Resources.RabbitMq.Tests` starten MongoDB und RabbitMQ per Testcontainers |
 
 ## Schnittstelle (Version 1)
 
@@ -39,7 +39,7 @@ Branch `feature/CWS-2-produkte-speichern`, aufbauend auf `feature/create-api`. J
 
 Ein unbekanntes Produkt wird bei jedem dieser Aufrufe mit 404 und einer Meldung abgelehnt, dass es nicht existiert.
 
-Außerdem `/openapi/v1.json`, `/health/live` und `/health/ready`. `/health/ready` meldet 503, wenn MongoDB nicht erreichbar oder die Anmeldung fehlgeschlagen ist, oder RabbitMQ nicht erreichbar ist. Anfragen zum Ausprobieren stehen in `CatalogService.Api/CatalogService.Api.http`.
+Außerdem `/openapi/v1.json`, `/health/live` und `/health/ready`. `/health/ready` meldet 503, wenn MongoDB nicht erreichbar oder die Anmeldung fehlgeschlagen ist, oder RabbitMQ nicht erreichbar ist. Anfragen zum Ausprobieren stehen in `Shop.CatalogService.Api/Shop.CatalogService.Api.http`.
 
 Ein Produkt hat Id, Name (1 bis 200 Zeichen), Beschreibung (optional, höchstens 2000 Zeichen) und einen Preis, der nicht negativ ist.
 
@@ -77,7 +77,7 @@ Ist RabbitMQ nicht erreichbar oder dauert es länger als `PublishTimeoutSeconds`
 
 ```
 docker run -d --name catalog-mongo -p 27017:27017 mongo:8.3
-dotnet run --project CatalogService.Api --launch-profile http
+dotnet run --project Shop.CatalogService.Api --launch-profile http
 ```
 
 Der Dienst hört dann auf `http://localhost:5091`.
@@ -85,7 +85,7 @@ Der Dienst hört dann auf `http://localhost:5091`.
 ## Tests ausführen
 
 ```
-dotnet test CatalogService.slnx
+dotnet test Shop.CatalogService.slnx
 ```
 
 Die Container-Tests starten ihre MongoDB selbst und brauchen dafür eine laufende Docker-Engine. Ohne Docker schlagen sie fehl, die übrigen Tests laufen.

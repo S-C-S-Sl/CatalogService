@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/Projektmappenelemente/">
+    <File Path=".github/workflows/ci.yml" />
+    <File Path=".github/workflows/publish.yml" />
+    <File Path="GitVersion.yml" />
+  </Folder>
+  <Project Path="Shop.CatalogService.Interactors.Tests/Shop.CatalogService.Interactors.Tests.csproj" />
+  <Project Path="Shop.CatalogService.Interactors/Shop.CatalogService.Interactors.csproj" Id="172d5010-67fe-4fda-8e24-17d5b11c8e08" />
+  <Project Path="Shop.CatalogService.Logic.Tests/Shop.CatalogService.Logic.Tests.csproj" />
+  <Project Path="Shop.CatalogService.Logic/Shop.CatalogService.Logic.csproj" Id="a9b75543-a965-45d8-af93-330d7ca6d470" />
+  <Project Path="Shop.CatalogService.Resources.MongoDb.Tests/Shop.CatalogService.Resources.MongoDb.Tests.csproj" />
+  <Project Path="Shop.CatalogService.Resources.MongoDb/Shop.CatalogService.Resources.MongoDb.csproj" Id="d119fc2b-3cf9-4af6-ba18-25f3e33e5f5f" />
+  <Project Path="Shop.CatalogService.Resources.RabbitMq.Tests/Shop.CatalogService.Resources.RabbitMq.Tests.csproj" />
+  <Project Path="Shop.CatalogService.Resources.RabbitMq/Shop.CatalogService.Resources.RabbitMq.csproj" Id="27bcbd1e-269c-4250-b20e-f255527bf9e0" />
+  <Project Path="Shop.CatalogService.Resources/Shop.CatalogService.Resources.csproj" Id="b0dee1a5-7e74-43d9-8e58-d06e620d040b" />
+  <Project Path="Shop.CatalogService.Api.Tests/Shop.CatalogService.Api.Tests.csproj" />
+  <Project Path="Shop.CatalogService.Api/Shop.CatalogService.Api.csproj" />
+</Solution>
