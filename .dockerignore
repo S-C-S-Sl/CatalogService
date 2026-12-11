@@ -1,5 +1,3 @@
-# .git bleibt im Build-Kontext: GitVersion.MsBuild berechnet die Version beim
-# dotnet build im Dockerfile aus der Git-Historie.
 **/.classpath
 **/.dockerignore
 **/.env
